@@ -10,10 +10,14 @@ APP_USER="codetrail"
 REPO_URL="https://github.com/User234lululu/tiaozhanbei.git"
 MIRROR_URL="https://gh-proxy.com/https://github.com/User234lululu/tiaozhanbei.git"
 
-echo "[1/6] 安装基础运行环境 (Python 3, venv, gcc, git)..."
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq python3 python3-venv python3-pip gcc git curl
+echo "[1/6] 检查基础运行环境 (Python 3, venv, gcc, git)..."
+if command -v python3 >/dev/null 2>&1 && command -v gcc >/dev/null 2>&1 && command -v git >/dev/null 2>&1 && dpkg -s python3-venv >/dev/null 2>&1; then
+  echo "基础环境已就绪，跳过 apt 安装。"
+else
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq python3 python3-venv python3-pip gcc git curl
+fi
 
 echo "[2/6] 创建低权限运行用户 ${APP_USER}..."
 if ! id -u "${APP_USER}" >/dev/null 2>&1; then
