@@ -16,6 +16,7 @@
       timerId: null,
       lastSubmitMs: null,
       versions: [],
+      viewingVersionSeq: null,
       lastResult: null,
       consulted: false,
       code: "",
@@ -48,6 +49,12 @@
       kp: "",
       difficulty: "",
     },
+    // P8 teacher aggregation state (stateless client-held)
+    teacher: {
+      data: null,
+    },
+    // P6 report view mode: student | teacher
+    reportMode: "student",
   };
 
   const PAGE_TITLES = {
@@ -56,8 +63,20 @@
     records: "记录",
     io: "投入产出",
     trajectory: "成长轨迹",
+    teacher: "教师汇总",
     report: "导出报告",
     questions: "题库管理",
+  };
+
+  const PAGE_SUBTITLES = {
+    dashboard: "基于作答过程构建六维能力雷达、8×8 错因热力与先修依赖诊断",
+    practice: "计时编码 · gcc 实时编译评测 · 自动记录每次提交的演化轨迹",
+    records: "管理作答历史、过程回放 Diff、手动补录与 JSON 导入导出",
+    io: "时间投入与学习产出同坐标系诊断，点击任意散点或时间黑洞可回放代码演化",
+    trajectory: "按周追踪通过率、耗时与六维能力走势，对比不可变历史快照",
+    teacher: "多份学生导出 JSON 匿名聚合，定位班级共性卡点与高频错因（不污染个人数据）",
+    report: "支持学生自查版与提交教师版双视角切换，一键 A4 灰度打印导出 PDF",
+    questions: "维护《数据结构》C11 内置题库与标准输入输出测试用例",
   };
 
   // ---------- Utilities ----------
@@ -174,6 +193,183 @@
   document.getElementById("modal-root").addEventListener("click", (e) => {
     if (e.target.id === "modal-root") closeModal();
   });
+
+  // ---------- Process Replay & Pure-JS Line Diff Drawer (v1.1) ----------
+
+  function closeDrawer() {
+    document.getElementById("drawer-backdrop").classList.add("hidden");
+  }
+
+  document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+  document.getElementById("drawer-backdrop").addEventListener("click", (e) => {
+    if (e.target.id === "drawer-backdrop") closeDrawer();
+  });
+
+  function computeLineDiff(oldText, newText) {
+    const a = (oldText || "").replace(/\r\n/g, "\n").split("\n");
+    const b = (newText || "").replace(/\r\n/g, "\n").split("\n");
+    const m = a.length;
+    const n = b.length;
+    // DP LCS table (fast for typical <=400 line student C code)
+    const dp = Array.from({ length: m + 1 }, () => new Int32Array(n + 1));
+    for (let i = m - 1; i >= 0; i--) {
+      for (let j = n - 1; j >= 0; j--) {
+        if (a[i] === b[j]) dp[i][j] = dp[i + 1][j + 1] + 1;
+        else dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1];
+      }
+    }
+    const out = [];
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      if (a[i] === b[j]) {
+        out.push({ type: "ctx", lineNo: j + 1, text: b[j] });
+        i++;
+        j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        out.push({ type: "del", lineNo: i + 1, text: a[i] });
+        i++;
+      } else {
+        out.push({ type: "add", lineNo: j + 1, text: b[j] });
+        j++;
+      }
+    }
+    while (i < m) {
+      out.push({ type: "del", lineNo: i + 1, text: a[i] });
+      i++;
+    }
+    while (j < n) {
+      out.push({ type: "add", lineNo: j + 1, text: b[j] });
+      j++;
+    }
+    return out;
+  }
+
+  async function openSessionReplayDrawer(sessionId) {
+    const backdrop = document.getElementById("drawer-backdrop");
+    const body = document.getElementById("drawer-body");
+    document.getElementById("drawer-title").textContent = "作答过程演化回放";
+    document.getElementById("drawer-sub").textContent = "正在加载历次提交版本...";
+    body.innerHTML = `<div class="empty-state">加载中...</div>`;
+    backdrop.classList.remove("hidden");
+
+    try {
+      const data = await api(`/api/sessions/${sessionId}/versions`);
+      const s = data.session;
+      const versions = data.versions || [];
+
+      document.getElementById("drawer-title").textContent = `过程回放 · ${s.question_title}`;
+      document.getElementById("drawer-sub").textContent =
+        `${s.knowledge_point} · 难度 ${s.difficulty} · 总耗时 ${formatDuration(s.duration_s)} · 最高通过率 ${formatPct(s.best_pass_rate)} · 共 ${versions.length} 次提交`;
+
+      if (!versions.length) {
+        body.innerHTML = `<div class="empty-state">该记录由手动补录或精简 JSON 导入，未包含逐次代码提交明细。</div>`;
+        return;
+      }
+
+      let selectedIdx = versions.length - 1;
+      let diffMode = versions.length > 1 ? "diff" : "full";
+
+      const renderDrawerContent = () => {
+        const cur = versions[selectedIdx];
+        const prev = selectedIdx > 0 ? versions[selectedIdx - 1] : null;
+        const timelineHtml = versions
+          .map((v, idx) => {
+            const active = idx === selectedIdx ? " active" : "";
+            const statusText = !v.compile_ok
+              ? `编译失败（${v.error_count}错）`
+              : v.total_cases > 0 && v.pass_cases === v.total_cases
+              ? `全部通过 ${v.pass_cases}/${v.total_cases}`
+              : `用例 ${v.pass_cases}/${v.total_cases}`;
+            const errsStr = (v.error_types || []).slice(0, 2).join(" / ") || "无报错";
+            const arrow =
+              idx > 0 ? `<span class="timeline-arrow">→ +${formatDuration(v.gap_s)}</span>` : "";
+            return `${arrow}<button class="timeline-step${active}" data-vidx="${idx}">
+              <div><strong>#${v.seq}</strong> ${esc(statusText)}</div>
+              <div class="muted-text" style="margin-top:2px;">${esc(errsStr)}</div>
+            </button>`;
+          })
+          .join("");
+
+        let codeHtml = "";
+        if (!cur.content || !cur.content.trim()) {
+          codeHtml = `<div class="empty-state" style="padding:26px;">该版本未保存源码文本（错误标签：${esc((cur.error_types || []).join("、") || "无")}）</div>`;
+        } else if (diffMode === "diff" && prev && prev.content && prev.content.trim()) {
+          const diffs = computeLineDiff(prev.content, cur.content);
+          codeHtml = `<div class="diff-box">${diffs
+            .map((d) => {
+              const sign = d.type === "add" ? "+" : d.type === "del" ? "-" : " ";
+              return `<div class="diff-line ${d.type}"><span class="diff-ln">${d.lineNo}</span><span class="diff-sign">${sign}</span><span>${esc(d.text)}</span></div>`;
+            })
+            .join("")}</div>`;
+        } else {
+          const lines = cur.content.replace(/\r\n/g, "\n").split("\n");
+          codeHtml = `<div class="diff-box">${lines
+            .map(
+              (ln, i) =>
+                `<div class="diff-line ctx"><span class="diff-ln">${i + 1}</span><span class="diff-sign"> </span><span>${esc(ln)}</span></div>`
+            )
+            .join("")}</div>`;
+        }
+
+        const errTagsHtml = (cur.error_types || []).length
+          ? cur.error_types.map((lb) => `<span class="tag tag-danger" style="margin-right:4px;">${esc(lb)}</span>`).join("")
+          : `<span class="tag tag-success">本次无报错</span>`;
+
+        body.innerHTML = `
+          <div class="kpi-label">提交演化时间轴（点击任意节点还原当时的代码与报错）</div>
+          <div class="timeline-strip">${timelineHtml}</div>
+
+          <div class="card" style="margin-bottom:12px;padding:12px 14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <div>
+                <strong>第 ${cur.seq} 次提交</strong>
+                <span class="muted-text" style="margin-left:8px;">${esc((cur.ts || "").slice(0, 19).replace("T", " "))}</span>
+                <span class="muted-text" style="margin-left:8px;">有效行 ${cur.lines} · 注释行 ${cur.comment_lines}</span>
+              </div>
+              <div>${errTagsHtml}</div>
+            </div>
+          </div>
+
+          <div class="toolbar" style="margin-bottom:8px;">
+            <div class="tabs">
+              <button class="tab-btn ${diffMode === "diff" ? "active" : ""}" id="dr-mode-diff" ${prev ? "" : "disabled"}>与上一版本 Diff 对比</button>
+              <button class="tab-btn ${diffMode === "full" ? "active" : ""}" id="dr-mode-full">完整源码</button>
+            </div>
+            <span class="muted-text">${prev && diffMode === "diff" ? `对比：第 ${prev.seq} 版 → 第 ${cur.seq} 版` : `第 ${cur.seq} 版完整代码`}</span>
+          </div>
+
+          ${codeHtml}
+        `;
+
+        body.querySelectorAll(".timeline-step").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            selectedIdx = parseInt(btn.dataset.vidx, 10);
+            if (selectedIdx === 0 && diffMode === "diff") diffMode = "full";
+            renderDrawerContent();
+          });
+        });
+        const btnDiff = document.getElementById("dr-mode-diff");
+        const btnFull = document.getElementById("dr-mode-full");
+        if (btnDiff) {
+          btnDiff.onclick = () => {
+            diffMode = "diff";
+            renderDrawerContent();
+          };
+        }
+        if (btnFull) {
+          btnFull.onclick = () => {
+            diffMode = "full";
+            renderDrawerContent();
+          };
+        }
+      };
+
+      renderDrawerContent();
+    } catch (e) {
+      body.innerHTML = `<div class="empty-state" style="color:var(--danger);">加载过程失败：${esc(e.message)}</div>`;
+    }
+  }
 
   // ---------- Global Status & Topbar ----------
 
@@ -414,6 +610,170 @@
     document.getElementById("ax-ok").onclick = closeModal;
   }
 
+  function renderErrorHeatmapChart(dom, em, isCompact) {
+    if (!dom) return;
+    if (!em || !em.total_errors) {
+      dom.innerHTML = `<div class="empty-state" style="padding:70px 0;">暂无编译或运行错误记录</div>`;
+      return;
+    }
+    const chart = initChart(dom);
+    if (!chart) return;
+    const maxV = Math.max(1, em.max_count || 1);
+    chart.setOption({
+      animation: !isCompact,
+      tooltip: {
+        position: "top",
+        formatter: (p) => {
+          const [ei, ki, val] = p.value;
+          return `<strong>${esc(em.knowledge_points[ki])} × ${esc(em.error_labels[ei])}</strong><br/>累计出现：${val} 次`;
+        },
+      },
+      grid: {
+        left: isCompact ? 62 : 70,
+        right: 16,
+        top: 12,
+        bottom: isCompact ? 54 : 62,
+      },
+      xAxis: {
+        type: "category",
+        data: em.error_labels,
+        axisLabel: {
+          interval: 0,
+          rotate: 28,
+          fontSize: isCompact ? 10 : 11,
+          color: "#2F3B4A",
+        },
+        splitArea: { show: true },
+      },
+      yAxis: {
+        type: "category",
+        data: em.knowledge_points,
+        axisLabel: { fontSize: isCompact ? 10.5 : 11.5, color: "#2F3B4A" },
+        splitArea: { show: true },
+      },
+      visualMap: {
+        min: 0,
+        max: maxV,
+        show: false,
+        inRange: {
+          color: ["#F7F9FB", "#D8E1EB", "#8FA2B8", "#4E6178", "#2F3B4A"],
+        },
+      },
+      series: [
+        {
+          name: "错因频次",
+          type: "heatmap",
+          data: em.cells,
+          label: {
+            show: true,
+            fontSize: isCompact ? 10 : 11,
+            formatter: (p) => (p.value[2] > 0 ? p.value[2] : ""),
+            color: "#1F2731",
+          },
+          itemStyle: {
+            borderColor: "#FFFFFF",
+            borderWidth: 2,
+          },
+        },
+      ],
+    });
+  }
+
+  function renderKpGraphChart(dom, graph) {
+    if (!dom) return;
+    if (!graph || !graph.nodes || !graph.nodes.length) {
+      dom.innerHTML = `<div class="empty-state">暂无图谱数据</div>`;
+      return;
+    }
+    const chart = initChart(dom);
+    if (!chart) return;
+
+    const nodes = graph.nodes.map((n) => {
+      let col = "#2E7D4F";
+      if (n.attempt_count === 0) col = "#8E9CAB";
+      else if (n.mastery < 0.45) col = "#B4232A";
+      else if (n.mastery < 0.65) col = "#C77700";
+      return {
+        name: n.name,
+        x: n.x,
+        y: n.y,
+        symbolSize: 54,
+        meta: n,
+        itemStyle: {
+          color: col,
+          borderColor: "#FFFFFF",
+          borderWidth: 2,
+        },
+        label: {
+          show: true,
+          formatter: `${n.name}\n${(n.mastery * 100).toFixed(0)}%`,
+          color: "#FFFFFF",
+          fontSize: 11,
+          lineHeight: 14,
+          fontWeight: 600,
+        },
+      };
+    });
+
+    chart.setOption({
+      tooltip: {
+        trigger: "item",
+        formatter: (p) => {
+          if (p.dataType === "edge") {
+            return `先修关系：${esc(p.data.source)} → ${esc(p.data.target)}`;
+          }
+          const m = p.data && p.data.meta;
+          if (!m) return "";
+          let html = `<strong>${esc(m.name)}</strong><br/>规则近似掌握度：${m.mastery}（共 ${m.attempt_count} 次作答）<br/>平均通过率：${formatPct(m.avg_pass_rate)}`;
+          if (m.prereq_advice) html += `<br/><span style="color:#B4232A;">${esc(m.prereq_advice)}</span>`;
+          html += `<br/><span style="color:#6B7B8C;">点击节点可直接前往练习该知识点</span>`;
+          return html;
+        },
+      },
+      series: [
+        {
+          type: "graph",
+          layout: "none",
+          roam: false,
+          edgeSymbol: ["none", "arrow"],
+          edgeSymbolSize: [4, 9],
+          data: nodes,
+          links: graph.edges,
+          lineStyle: {
+            color: "#A8B4C0",
+            width: 1.6,
+            curveness: 0.12,
+          },
+          emphasis: {
+            focus: "adjacency",
+            lineStyle: { width: 2.6, color: "#2F3B4A" },
+          },
+        },
+      ],
+    });
+
+    chart.on("click", (params) => {
+      if (params.dataType === "node" && params.data && params.data.meta) {
+        const rec = params.data.meta.recommended_question;
+        if (rec && rec.id) {
+          window.location.hash = `#practice?qid=${rec.id}`;
+        }
+      }
+    });
+  }
+
+  function formatDeltaBadge(val, unit, invertGood) {
+    if (val == null || Number.isNaN(Number(val))) return "";
+    const n = Number(val);
+    if (Math.abs(n) < 0.05) return `<span class="kpi-delta neutral">较上周持平</span>`;
+    const isUp = n > 0;
+    const isGood = invertGood ? !isUp : isUp;
+    const cls = isGood ? "good" : "bad";
+    const arrow = isUp ? "↑" : "↓";
+    const sign = isUp ? "+" : "";
+    return `<span class="kpi-delta ${cls}">较上周 ${arrow} ${sign}${n}${unit || ""}</span>`;
+  }
+
   async function renderDashboard() {
     const container = document.getElementById("page-container");
     container.innerHTML = `<div class="empty-state">正在加载仪表盘数据...</div>`;
@@ -455,6 +815,11 @@
       })
       .join("");
 
+    const hotspotSub =
+      dash.error_matrix && dash.error_matrix.top_hotspot && dash.error_matrix.top_hotspot.count > 0
+        ? `高频热点：${dash.error_matrix.top_hotspot.knowledge_point} × ${dash.error_matrix.top_hotspot.error_label}（${dash.error_matrix.top_hotspot.count} 次）`
+        : "按 8 知识点 × 8 类编译/运行错误统计";
+
     container.innerHTML = `
       <div class="grid-dashboard-top">
         <div class="card">
@@ -474,16 +839,25 @@
         </div>
 
         <div class="kpi-stack">
-          <div class="card">
-            <div class="kpi-label">本周作答数</div>
+          <div class="card kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label">本周作答数</span>
+              ${formatDeltaBadge(dash.kpis.delta_count, " 次", false)}
+            </div>
             <div class="kpi-num">${dash.kpis.week_count == null ? "—" : dash.kpis.week_count}</div>
           </div>
-          <div class="card">
-            <div class="kpi-label">本周平均耗时</div>
+          <div class="card kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label">本周平均耗时</span>
+              ${formatDeltaBadge(dash.kpis.delta_avg_min, " 分", true)}
+            </div>
             <div class="kpi-num">${dash.kpis.week_avg_min == null ? "—" : dash.kpis.week_avg_min + " 分钟"}</div>
           </div>
-          <div class="card">
-            <div class="kpi-label">本周平均通过率</div>
+          <div class="card kpi-card">
+            <div class="kpi-head">
+              <span class="kpi-label">本周平均通过率</span>
+              ${formatDeltaBadge(dash.kpis.delta_avg_pass, "%", false)}
+            </div>
             <div class="kpi-num">${dash.kpis.week_avg_pass == null ? "—" : formatPct(dash.kpis.week_avg_pass)}</div>
           </div>
           <div class="card" style="flex:1;">
@@ -494,6 +868,23 @@
             ${adviceHtml}
             ${sampleNoteHtml}
           </div>
+        </div>
+      </div>
+
+      <div class="grid-2col-equal">
+        <div class="card">
+          <div class="card-title">
+            <span>8×8 知识点 × 错因热力图</span>
+            <span class="card-sub">${esc(hotspotSub)}</span>
+          </div>
+          <div id="dash-error-heatmap" style="height:290px;width:100%;"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span>先修依赖与掌握度图谱</span>
+            <span class="card-sub">绿≥65% · 橙45–65% · 红&lt;45%（点击节点去练习）</span>
+          </div>
+          <div id="dash-kp-graph" style="height:290px;width:100%;"></div>
         </div>
       </div>
 
@@ -516,7 +907,7 @@
         <div class="card">
           <div class="card-title">
             <span>薄弱知识点排序（Top 3）</span>
-            <span class="card-sub">规则近似掌握度，仅供参考</span>
+            <span class="card-sub">规则近似掌握度 + 先修链归因</span>
           </div>
           ${
             diag.weak_kps && diag.weak_kps.length
@@ -524,12 +915,26 @@
                   .map(
                     (w, idx) => `
                   <div class="rule-item">
-                    <div>
-                      <span class="rule-id-badge">#${idx + 1}</span>
-                      <strong>${esc(w.knowledge_point)}</strong>
-                      <span class="muted-text" style="margin-left:6px;">规则近似掌握度 ${w.mastery}</span>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                      <div>
+                        <span class="rule-id-badge">#${idx + 1}</span>
+                        <strong>${esc(w.knowledge_point)}</strong>
+                        <span class="muted-text" style="margin-left:6px;">近似掌握度 ${w.mastery}</span>
+                      </div>
+                      ${
+                        w.weak_prereqs && w.weak_prereqs[0] && w.weak_prereqs[0].question_id
+                          ? `<a href="#practice?qid=${w.weak_prereqs[0].question_id}" class="btn btn-outline btn-sm">回补前置题</a>`
+                          : w.recommended_question
+                          ? `<a href="#practice?qid=${w.recommended_question.id}" class="btn btn-outline btn-sm">去练习</a>`
+                          : ""
+                      }
                     </div>
                     <div class="rule-advice">${esc(w.evidence)}</div>
+                    ${
+                      w.prereq_advice
+                        ? `<div class="rule-advice" style="color:var(--danger);margin-top:3px;">${esc(w.prereq_advice)}</div>`
+                        : ""
+                    }
                   </div>
                 `
                   )
@@ -541,6 +946,8 @@
     `;
 
     bindEvidenceToggles(container);
+    renderErrorHeatmapChart(document.getElementById("dash-error-heatmap"), dash.error_matrix, false);
+    renderKpGraphChart(document.getElementById("dash-kp-graph"), dash.kp_graph);
 
     // Axis pill click -> detail popover
     container.querySelectorAll("#dash-axis-pills .axis-pill").forEach((btn) => {
@@ -648,6 +1055,7 @@
     STATE.practice.elapsedS = 0;
     STATE.practice.lastSubmitMs = null;
     STATE.practice.versions = [];
+    STATE.practice.viewingVersionSeq = null;
     STATE.practice.lastResult = null;
     STATE.practice.consulted = false;
     if (!keepCode) {
@@ -832,11 +1240,40 @@
         <div class="card practice-pane" style="padding:12px;">
           <div class="card-title" style="margin-bottom:8px;">
             <span>C11 代码编辑区</span>
-            <span class="card-sub">Tab 缩进 4 空格 · Ctrl+Enter 提交</span>
+            <span class="card-sub">${
+              pr.viewingVersionSeq
+                ? `正在只读预览第 #${pr.viewingVersionSeq} 次提交`
+                : "Tab 缩进 4 空格 · Ctrl+Enter 提交"
+            }</span>
           </div>
+          ${
+            pr.versions.length
+              ? `<div class="version-strip" id="p2-ver-strip">
+                  <button class="version-pill ${pr.viewingVersionSeq == null ? "active" : ""}" data-vseq="live">当前编辑</button>
+                  ${pr.versions
+                    .map((v) => {
+                      const ok = v.compile_ok && v.total_cases > 0 && v.pass_cases === v.total_cases;
+                      const label = !v.compile_ok
+                        ? `#${v.seq} 编译失败`
+                        : ok
+                        ? `#${v.seq} 通过 ${v.pass_cases}/${v.total_cases}`
+                        : `#${v.seq} 用例 ${v.pass_cases}/${v.total_cases}`;
+                      const active = pr.viewingVersionSeq === v.seq ? " active" : "";
+                      return `<button class="version-pill ${ok ? "ok" : "fail"}${active}" data-vseq="${v.seq}">${esc(label)}</button>`;
+                    })
+                    .join("")}
+                </div>`
+              : ""
+          }
           <div class="editor-shell">
             <div id="p2-gutter" class="editor-gutter">1</div>
-            <textarea id="p2-editor" class="editor-textarea" spellcheck="false">${esc(pr.code)}</textarea>
+            <textarea id="p2-editor" class="editor-textarea" spellcheck="false" ${
+              pr.viewingVersionSeq != null ? "readonly" : ""
+            }>${esc(
+              pr.viewingVersionSeq != null
+                ? (pr.versions.find((x) => x.seq === pr.viewingVersionSeq) || {}).content || ""
+                : pr.code
+            )}</textarea>
           </div>
         </div>
 
@@ -967,10 +1404,23 @@
       pr.consulted = e.target.checked;
     });
 
+    container.querySelectorAll("#p2-ver-strip .version-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const vseq = btn.dataset.vseq;
+        pr.viewingVersionSeq = vseq === "live" ? null : parseInt(vseq, 10);
+        drawPracticeUI();
+      });
+    });
+
     container.querySelectorAll("#p2-error-list .error-item").forEach((el) => {
       el.addEventListener("click", () => {
         const line = parseInt(el.dataset.line || "1", 10);
-        jumpEditorToLine(editor, line);
+        if (pr.viewingVersionSeq != null) {
+          pr.viewingVersionSeq = null;
+          drawPracticeUI();
+        }
+        const ed = document.getElementById("p2-editor");
+        if (ed) jumpEditorToLine(ed, line);
       });
     });
   }
@@ -999,6 +1449,7 @@
   async function handlePracticeSubmit() {
     const pr = STATE.practice;
     if (pr.phase === "compiling") return;
+    pr.viewingVersionSeq = null;
     if (pr.phase === "idle") startPracticeTimer();
 
     pr.phase = "compiling";
@@ -1203,6 +1654,7 @@
               <td>${item.submit_count}</td>
               <td>${item.consulted ? "是（主观自报）" : "否"}</td>
               <td style="white-space:nowrap;">
+                <button class="btn btn-text btn-sm rec-replay" data-id="${item.id}">过程回放</button>
                 <button class="btn btn-text btn-sm rec-edit" data-id="${item.id}">编辑</button>
                 <button class="btn btn-text btn-sm rec-del" style="color:var(--danger);" data-id="${item.id}">删除</button>
               </td>
@@ -1322,7 +1774,13 @@
       }
     };
 
-    // Edit & Delete
+    // Replay, Edit & Delete
+    container.querySelectorAll(".rec-replay").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openSessionReplayDrawer(parseInt(btn.dataset.id, 10));
+      });
+    });
+
     container.querySelectorAll(".rec-edit").forEach((btn) => {
       btn.addEventListener("click", () => {
         const item = data.items.find((x) => x.id === parseInt(btn.dataset.id, 10));
@@ -1803,10 +2261,18 @@
                 <td style="color:var(--danger);font-weight:600;">${bh.time_min} 分钟（中位数 ${bh.kp_median_min} 分）</td>
                 <td>${formatPct(bh.pass_rate)}</td>
                 <td>${esc(bh.attribution)}</td>
+                <td style="white-space:nowrap;">
+                  <button class="btn btn-outline btn-sm bh-replay" data-sid="${bh.session_id}">过程回放</button>
+                  ${
+                    bh.prereq_question_id
+                      ? `<a href="#practice?qid=${bh.prereq_question_id}" class="btn btn-text btn-sm">练前置题</a>`
+                      : ""
+                  }
+                </td>
               </tr>`
             )
             .join("")
-        : `<tr><td colspan="5" class="muted-text" style="text-align:center;padding:18px;">当前未检出耗时超该知识点中位数 2 倍且通过率低于 50% 的时间黑洞</td></tr>`;
+        : `<tr><td colspan="6" class="muted-text" style="text-align:center;padding:18px;">当前未检出耗时超该知识点中位数 2 倍且通过率低于 50% 的时间黑洞</td></tr>`;
 
     container.innerHTML = `
       <div class="card" style="margin-bottom:16px;">
@@ -1839,7 +2305,7 @@
         </div>
         <table class="data-table">
           <thead>
-            <tr><th>题目</th><th>知识点</th><th>耗时</th><th>通过率</th><th>归因</th></tr>
+            <tr><th>题目</th><th>知识点</th><th>耗时</th><th>通过率</th><th>归因（含前置依赖链）</th><th>溯源</th></tr>
           </thead>
           <tbody>${bhRows}</tbody>
         </table>
@@ -1851,10 +2317,22 @@
       const chart = initChart(chartDom);
       if (chart) {
         chart.setOption(buildIoOption(ioData, st.palette, STATE.io.showInflection, STATE.io.showQuadrants));
+        chart.on("click", (params) => {
+          const m = params && params.data && params.data.meta;
+          if (m && m.session_id) {
+            openSessionReplayDrawer(m.session_id);
+          }
+        });
       }
     } else {
       chartDom.innerHTML = `<div class="empty-state" style="padding-top:160px;">暂无有效耗时作答数据，请先作答或载入示例数据</div>`;
     }
+
+    container.querySelectorAll(".bh-replay").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        openSessionReplayDrawer(parseInt(btn.dataset.sid, 10));
+      });
+    });
 
     container.querySelectorAll(".io-kp-cb").forEach((cb) => {
       cb.addEventListener("change", () => {
@@ -2087,13 +2565,335 @@
     });
   }
 
-  // ---------- P6: Printable Report (§4.6.3 & §7.7) ----------
+  // ---------- P8: Teacher / TA Class Aggregation (v1.1, stateless) ----------
+
+  async function renderTeacher() {
+    const container = document.getElementById("page-container");
+    const st = STATE.status;
+
+    if (!STATE.teacher.data) {
+      container.innerHTML = `<div class="empty-state">正在加载示例班级聚合视图...</div>`;
+      try {
+        STATE.teacher.data = await api("/api/teacher/sample-class");
+      } catch (e) {
+        container.innerHTML = `<div class="card empty-state" style="color:var(--danger);">加载失败：${esc(e.message)}</div>`;
+        return;
+      }
+    }
+
+    const cls = STATE.teacher.data;
+    const sum = cls.summary;
+
+    const topErrHtml = (cls.top_errors || [])
+      .map(
+        (e, i) => `
+        <div class="rule-item">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <span class="rule-id-badge">Top ${i + 1}</span>
+              <strong>${esc(e.label)}</strong>
+              <span class="muted-text" style="margin-left:6px;">${e.count} 次（占 ${(e.share * 100).toFixed(1)}%）</span>
+            </div>
+          </div>
+          <div class="rule-advice">课前 10 分钟建议：${esc(e.teaching_tip)}</div>
+        </div>`
+      )
+      .join("");
+
+    const stuRows = (cls.students || [])
+      .map((s) => {
+        const badgeCls =
+          s.risk_level === "重点关注"
+            ? "tag-danger"
+            : s.risk_level === "建议跟进"
+            ? "tag-sample"
+            : "tag-success";
+        return `
+          <tr>
+            <td><strong>${esc(s.student_label)}</strong></td>
+            <td>${s.session_count} 次</td>
+            <td>${s.avg_time_min} 分钟</td>
+            <td>${formatPct(s.avg_pass_rate)}</td>
+            <td style="${s.stuck_ratio >= 0.4 ? "color:var(--danger);font-weight:600;" : ""}">${(s.stuck_ratio * 100).toFixed(0)}%（${s.stuck_count} 次）</td>
+            <td><span class="tag">${esc(s.top_error)}</span></td>
+            <td><span class="tag ${badgeCls}">${esc(s.risk_level)}</span></td>
+          </tr>`;
+      })
+      .join("");
+
+    container.innerHTML = `
+      <div class="card" style="margin-bottom:16px;padding:12px 16px;">
+        <div class="toolbar" style="margin-bottom:0;">
+          <div class="toolbar-group">
+            ${
+              cls.is_sample_class
+                ? `<span class="tag tag-sample">示例班级数据（12 位匿名学生）· 仅供演示</span>`
+                : `<span class="tag tag-success">已汇总真实上传的 ${sum.student_count} 份学生 JSON</span>`
+            }
+            <span class="muted-text">纯本地内存聚合，不写入、不覆盖当前个人数据库</span>
+          </div>
+          <div class="toolbar-group">
+            <button id="t-upload-btn" class="btn btn-primary btn-sm">批量导入学生 JSON（可多选）</button>
+            <input type="file" id="t-upload-input" accept=".json,application/json" multiple class="hidden" />
+            <button id="t-load-sample" class="btn btn-outline btn-sm">载入 12 人示例班级</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="teacher-kpi-grid">
+        <div class="card kpi-card">
+          <div class="kpi-label">汇总匿名学生数</div>
+          <div class="kpi-num">${sum.student_count} 人</div>
+        </div>
+        <div class="card kpi-card">
+          <div class="kpi-label">累计有效作答人次</div>
+          <div class="kpi-num">${sum.total_sessions} 次</div>
+        </div>
+        <div class="card kpi-card">
+          <div class="kpi-label">班级平均通过率</div>
+          <div class="kpi-num">${formatPct(sum.avg_pass_rate)}</div>
+        </div>
+        <div class="card kpi-card" style="border-top-color:var(--danger);">
+          <div class="kpi-label">重点关注学生数</div>
+          <div class="kpi-num" style="color:var(--danger);">${sum.alert_students} 人</div>
+        </div>
+      </div>
+
+      <div class="grid-2col-equal">
+        <div class="card">
+          <div class="card-title">
+            <span>班级共性卡点知识点排行</span>
+            <span class="card-sub">按卡点区作答占比降序 · 定位教学重难点</span>
+          </div>
+          <div id="t-kp-bar" style="height:310px;width:100%;"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span>班级高频错因 Top 5 与讲授建议</span>
+            <span class="card-sub">基于全班 gcc 编译与评测错误聚合</span>
+          </div>
+          ${topErrHtml || `<div class="muted-text">暂无错误记录</div>`}
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">
+          <span>全班匿名投入产出叠加分布</span>
+          <span class="card-sub">中位耗时 ${sum.median_time_min} 分钟 · 中位通过率 ${(sum.median_pass_rate * 100).toFixed(0)}% · 一眼观察班级分层</span>
+        </div>
+        <div id="t-scatter" style="height:clamp(420px, 52vh, 620px);width:100%;"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>匿名学生学情预警清单</span>
+          <span class="card-sub">按卡点占比降序排列，便于助教定向辅导</span>
+        </div>
+        <table class="data-table">
+          <thead>
+            <tr><th>匿名编号</th><th>有效作答</th><th>平均耗时</th><th>平均通过率</th><th>卡点区占比</th><th>最高频错因</th><th>建议状态</th></tr>
+          </thead>
+          <tbody>${stuRows}</tbody>
+        </table>
+      </div>
+    `;
+
+    // Bind upload & sample actions
+    const fileInp = document.getElementById("t-upload-input");
+    document.getElementById("t-upload-btn").onclick = () => {
+      fileInp.value = "";
+      fileInp.click();
+    };
+    fileInp.addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      try {
+        const bundles = [];
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          const parsed = JSON.parse(await f.text());
+          const baseName = f.name.replace(/\.json$/i, "");
+          bundles.push({
+            student_label: parsed.student_label || `匿名学生 ${baseName}`,
+            sessions: parsed.sessions || [],
+          });
+        }
+        const res = await api("/api/teacher/aggregate", {
+          method: "POST",
+          body: JSON.stringify({ bundles }),
+        });
+        STATE.teacher.data = res;
+        toast(`已聚合 ${res.summary.student_count} 份学生作答记录`, "success");
+        renderTeacher();
+      } catch (err) {
+        toast("班级聚合失败：" + err.message, "error");
+      }
+    });
+
+    document.getElementById("t-load-sample").onclick = async () => {
+      STATE.teacher.data = await api("/api/teacher/sample-class");
+      toast("已载入 12 位匿名学生示例班级", "success");
+      renderTeacher();
+    };
+
+    // 1. KP Bottleneck Horizontal Bar Chart
+    const barChart = initChart(document.getElementById("t-kp-bar"));
+    if (barChart && cls.kp_ranking && cls.kp_ranking.length) {
+      const ordered = cls.kp_ranking.slice().reverse();
+      barChart.setOption({
+        tooltip: {
+          trigger: "axis",
+          axisPointer: { type: "shadow" },
+          formatter: (ps) => {
+            const r = ordered[ps[0].dataIndex];
+            return (
+              `<strong>${esc(r.knowledge_point)}</strong><br/>` +
+              `卡点占比：${(r.stuck_ratio * 100).toFixed(1)}%（${r.stuck_count}/${r.total_attempts} 次）<br/>` +
+              `平均耗时：${r.avg_time_min} 分钟 · 平均通过率：${formatPct(r.avg_pass_rate)}<br/>` +
+              `首要错因：${esc(r.top_error)}`
+            );
+          },
+        },
+        grid: { left: 72, right: 48, top: 14, bottom: 28 },
+        xAxis: {
+          type: "value",
+          max: 100,
+          axisLabel: { formatter: "{value}%", fontSize: 11 },
+          splitLine: { lineStyle: { color: "#EEF2F6" } },
+        },
+        yAxis: {
+          type: "category",
+          data: ordered.map((r) => r.knowledge_point),
+          axisLabel: { color: "#2F3B4A", fontSize: 12 },
+        },
+        series: [
+          {
+            type: "bar",
+            barWidth: 18,
+            data: ordered.map((r) => ({
+              value: Number((r.stuck_ratio * 100).toFixed(1)),
+              itemStyle: {
+                color: r.stuck_ratio >= 0.35 ? "#B4232A" : r.stuck_ratio >= 0.22 ? "#C77700" : "#5A6E85",
+                borderRadius: [0, 3, 3, 0],
+              },
+            })),
+            label: {
+              show: true,
+              position: "right",
+              formatter: "{c}%",
+              fontSize: 11,
+              color: "#2F3B4A",
+            },
+          },
+        ],
+      });
+    }
+
+    // 2. Class Anonymous IO Scatter
+    const scChart = initChart(document.getElementById("t-scatter"));
+    if (scChart && cls.points && cls.points.length) {
+      const kpColors = st.palette.kp_colors;
+      const byKp = {};
+      cls.points.forEach((pt) => {
+        if (!byKp[pt.knowledge_point]) byKp[pt.knowledge_point] = [];
+        byKp[pt.knowledge_point].push(pt);
+      });
+      const series = Object.keys(byKp).map((kp) => ({
+        name: kp,
+        type: "scatter",
+        symbolSize: 10,
+        itemStyle: { color: kpColors[kp] || "#2F3B4A", opacity: 0.78, borderColor: "#FFFFFF", borderWidth: 1 },
+        data: byKp[kp].map((pt) => ({ value: [pt.time_min, pt.pass_rate], meta: pt })),
+      }));
+      series.push({
+        name: "班级中位数",
+        type: "scatter",
+        silent: true,
+        data: [],
+        markLine: {
+          silent: true,
+          symbol: "none",
+          data: [
+            {
+              xAxis: sum.median_time_min,
+              lineStyle: { color: "#8E9CAB", type: "dashed", width: 1.4 },
+              label: {
+                position: "end",
+                formatter: `班级中位耗时 ${sum.median_time_min} 分`,
+                backgroundColor: "#F1F4F8",
+                padding: [3, 7],
+                borderRadius: 4,
+                color: "#2F3B4A",
+                fontSize: 11.5,
+              },
+            },
+            {
+              yAxis: sum.median_pass_rate,
+              lineStyle: { color: "#8E9CAB", type: "dashed", width: 1.4 },
+              label: {
+                position: "insideEndTop",
+                formatter: `班级中位通过率 ${(sum.median_pass_rate * 100).toFixed(0)}%`,
+                backgroundColor: "rgba(255,255,255,0.92)",
+                padding: [3, 7],
+                borderRadius: 4,
+                color: "#2F3B4A",
+                fontSize: 11.5,
+              },
+            },
+          ],
+        },
+      });
+      const qc = cls.quadrant_counts;
+      scChart.setOption({
+        tooltip: {
+          trigger: "item",
+          formatter: (p) => {
+            const m = p.data && p.data.meta;
+            if (!m) return "";
+            return (
+              `<strong>${esc(m.student_label)} · ${esc(m.knowledge_point)}</strong><br/>` +
+              `耗时：${m.time_min} 分钟 · 通过率：${formatPct(m.pass_rate)}<br/>` +
+              `提交：${m.submit_count} 次 · 象限：${esc(m.quadrant)}`
+            );
+          },
+        },
+        legend: { top: 0, right: 12, data: Object.keys(byKp), textStyle: { fontSize: 11.5 } },
+        grid: { left: 60, right: 30, top: 48, bottom: 48 },
+        xAxis: {
+          name: "单次作答耗时（分钟）",
+          nameLocation: "middle",
+          nameGap: 30,
+          type: "value",
+          min: 0,
+          max: Math.ceil(sum.max_time_min),
+        },
+        yAxis: {
+          name: "通过率（0–1）",
+          type: "value",
+          min: 0,
+          max: 1.06,
+          interval: 0.2,
+          axisLabel: { formatter: (v) => (v <= 1.0 ? v.toFixed(1) : "") },
+        },
+        graphic: [
+          { type: "text", left: 72, top: 56, style: { text: `高效群（${qc["高效区"]}）`, fill: "#2E7D4F", fontWeight: 600, fontSize: 12 } },
+          { type: "text", right: 40, top: 56, style: { text: `深耕群（${qc["深耕区"]}）`, fill: "#2F3B4A", fontWeight: 600, fontSize: 12 } },
+          { type: "text", left: 72, bottom: 60, style: { text: `敷衍风险（${qc["敷衍区"]}）`, fill: "#6B7B8C", fontWeight: 600, fontSize: 12 } },
+          { type: "text", right: 40, bottom: 60, style: { text: `卡点预警（${qc["卡点区"]}）`, fill: "#B4232A", fontWeight: 600, fontSize: 12 } },
+        ],
+        series,
+      });
+    }
+  }
+
+  // ---------- P6: Printable Report (§4.6.3 & §7.7 + v1.1 Dual View) ----------
 
   async function renderReport() {
     const container = document.getElementById("page-container");
     container.innerHTML = `<div class="empty-state">正在装配报告数据...</div>`;
     const rep = await api("/api/report");
     const st = STATE.status;
+    const isTeacherView = STATE.reportMode === "teacher";
 
     const bhRows =
       rep.io_analysis.blackholes && rep.io_analysis.blackholes.length
@@ -2133,13 +2933,54 @@
     const weakItems = (rep.weak_kps || [])
       .map(
         (w, i) =>
-          `<li><strong>薄弱知识点 #${i + 1} · ${esc(w.knowledge_point)}</strong>：${esc(w.evidence)}</li>`
+          `<li><strong>薄弱知识点 #${i + 1} · ${esc(w.knowledge_point)}</strong>：${esc(w.evidence)}${
+            w.prereq_advice ? `；${esc(w.prereq_advice)}` : ""
+          }</li>`
       )
       .join("");
 
+    const kpMasteryRows = (rep.all_kp_mastery || [])
+      .map(
+        (k) => `
+        <tr>
+          <td><strong>${esc(k.knowledge_point)}</strong></td>
+          <td>${k.total_attempts} 次</td>
+          <td>${formatPct(k.avg_pass_rate)}</td>
+          <td>${k.mastery}</td>
+          <td>${esc(k.prereq_advice || "前置依赖良好")}</td>
+        </tr>`
+      )
+      .join("");
+
+    const reportHeading = isTeacherView
+      ? "码迹 CodeTrail · 学生编程过程学情汇报（提交教师版）"
+      : rep.title + "（学生自查版）";
+
+    const teacherExtraSection = isTeacherView
+      ? `
+          <section class="report-section" id="rep-sec-em">
+            <h2 class="report-h2">过程错因分布（8×8 知识点 × 编译/运行错误矩阵）</h2>
+            <div id="rep-em-chart" class="report-chart-box" style="height:260px;width:100%;"></div>
+          </section>
+          <section class="report-section" id="rep-sec-kp">
+            <h2 class="report-h2">全课程知识点近似掌握度与前置依赖缺口</h2>
+            <table class="data-table">
+              <thead><tr><th>知识点</th><th>作答数</th><th>平均通过率</th><th>近似掌握度</th><th>前置依赖评估</th></tr></thead>
+              <tbody>${kpMasteryRows}</tbody>
+            </table>
+          </section>
+        `
+      : "";
+
     container.innerHTML = `
       <div class="toolbar report-actions no-print">
-        <div class="muted-text">采用浏览器原生 A4 打印导出 PDF，零外部依赖，中文完整无乱码。</div>
+        <div class="report-mode-bar">
+          <div class="tabs">
+            <button class="tab-btn ${!isTeacherView ? "active" : ""}" id="rep-mode-student">学生自查版</button>
+            <button class="tab-btn ${isTeacherView ? "active" : ""}" id="rep-mode-teacher">提交教师版</button>
+          </div>
+          <span class="muted-text">采用浏览器原生 A4 打印导出 PDF，零外部依赖，中文无乱码。</span>
+        </div>
         <div class="toolbar-group">
           <button id="rep-print" class="btn btn-primary">打印 / 导出 PDF</button>
           <button id="rep-preview" class="btn btn-outline">打印预览</button>
@@ -2154,6 +2995,12 @@
           <a href="javascript:void(0)" data-sec="rep-sec-2">2. 六维能力雷达</a>
           <a href="javascript:void(0)" data-sec="rep-sec-3">3. 成长曲线</a>
           <a href="javascript:void(0)" data-sec="rep-sec-4">4. 投入产出散点</a>
+          ${
+            isTeacherView
+              ? `<a href="javascript:void(0)" data-sec="rep-sec-em">· 8×8 错因矩阵</a>
+                 <a href="javascript:void(0)" data-sec="rep-sec-kp">· 知识点先修缺口</a>`
+              : ""
+          }
           <a href="javascript:void(0)" data-sec="rep-sec-5">5. 时间黑洞表</a>
           <a href="javascript:void(0)" data-sec="rep-sec-6">6. 诊断结论</a>
           <a href="javascript:void(0)" data-sec="rep-sec-7">7. 行动建议清单</a>
@@ -2161,7 +3008,7 @@
 
         <article class="a4-paper">
           <header style="border-bottom:2px solid var(--primary);padding-bottom:14px;margin-bottom:20px;">
-            <h1 style="margin:0;font-size:20px;color:var(--primary);">${esc(rep.title)}</h1>
+            <h1 style="margin:0;font-size:20px;color:var(--primary);">${esc(reportHeading)}</h1>
             <div class="muted-text" style="margin-top:6px;">
               生成时间：${esc(rep.generated_at)} · 数据来源：${esc(rep.data_source)}
             </div>
@@ -2206,6 +3053,8 @@
             <div id="rep-io-chart" class="report-chart-box" style="height:310px;width:100%;"></div>
           </section>
 
+          ${teacherExtraSection}
+
           <section class="report-section" id="rep-sec-5">
             <h2 class="report-h2">5. 时间黑洞表</h2>
             <table class="data-table">
@@ -2237,6 +3086,14 @@
       </div>
     `;
 
+    document.getElementById("rep-mode-student").onclick = () => {
+      STATE.reportMode = "student";
+      renderReport();
+    };
+    document.getElementById("rep-mode-teacher").onclick = () => {
+      STATE.reportMode = "teacher";
+      renderReport();
+    };
     document.getElementById("rep-print").onclick = () => window.print();
     document.getElementById("rep-preview").onclick = () => window.print();
     container.querySelectorAll(".report-toc a").forEach((a) => {
@@ -2245,6 +3102,10 @@
         if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     });
+
+    if (isTeacherView) {
+      renderErrorHeatmapChart(document.getElementById("rep-em-chart"), rep.error_matrix, true);
+    }
 
     // Render embedded report charts
     const rChart = initChart(document.getElementById("rep-radar-chart"));
@@ -2557,6 +3418,8 @@
     STATE.currentPage = page;
 
     document.getElementById("page-title").textContent = PAGE_TITLES[page] || "仪表盘";
+    const subEl = document.getElementById("page-subtitle");
+    if (subEl) subEl.textContent = PAGE_SUBTITLES[page] || "";
     document.querySelectorAll("#main-nav .nav-item").forEach((el) => {
       el.classList.toggle("active", el.dataset.page === page);
     });
@@ -2568,6 +3431,7 @@
       else if (page === "records") await renderRecords();
       else if (page === "io") await renderIO();
       else if (page === "trajectory") await renderTrajectory();
+      else if (page === "teacher") await renderTeacher();
       else if (page === "report") await renderReport();
       else if (page === "questions") await renderQuestions();
     } catch (e) {

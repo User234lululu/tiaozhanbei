@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>码迹 CodeTrail · 编程能力成长画像与投入产出分析</title>
-  <link rel="stylesheet" href="/static/style.css?v=3" />
-  <link rel="stylesheet" href="/static/print.css?v=3" media="print" />
+  <link rel="stylesheet" href="/static/style.css?v=4" />
+  <link rel="stylesheet" href="/static/print.css?v=4" media="print" />
   <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -22,6 +22,7 @@
         <a href="#records" class="nav-item" data-page="records">记录</a>
         <a href="#io" class="nav-item" data-page="io">投入产出</a>
         <a href="#trajectory" class="nav-item" data-page="trajectory">成长轨迹</a>
+        <a href="#teacher" class="nav-item" data-page="teacher">教师汇总</a>
         <a href="#report" class="nav-item" data-page="report">导出报告</a>
         <a href="#questions" class="nav-item" data-page="questions">题库管理</a>
       </nav>
@@ -36,6 +37,7 @@
       <header class="topbar no-print">
         <div class="topbar-left">
           <h1 id="page-title" class="page-title">仪表盘</h1>
+          <span id="page-subtitle" class="page-subtitle"></span>
         </div>
         <div class="topbar-right">
           <span id="sample-badge" class="sample-badge hidden">示例数据 · 非真实记录</span>
@@ -49,6 +51,20 @@
       <main class="content-wrap">
         <div id="page-container" class="content-inner"></div>
       </main>
+    </div>
+  </div>
+
+  <!-- Process Replay & Line Diff Slide-over Drawer (v1.1) -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden no-print" role="dialog" aria-modal="true">
+    <div id="drawer-panel" class="drawer-panel">
+      <div class="drawer-header">
+        <div>
+          <h2 id="drawer-title" class="modal-title">作答过程回放</h2>
+          <div id="drawer-sub" class="muted-text" style="margin-top:2px;"></div>
+        </div>
+        <button id="drawer-close" class="modal-close" aria-label="关闭">&times;</button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
     </div>
   </div>
 
@@ -67,6 +83,6 @@
   <!-- Toast Container -->
   <div id="toast-root" class="toast-root no-print"></div>
 
-  <script src="/static/app.js?v=3"></script>
+  <script src="/static/app.js?v=4"></script>
 </body>
 </html>
