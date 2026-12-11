@@ -6,6 +6,10 @@
     try { return localStorage.getItem("codetrail_course_id") || "data_structures"; } catch (_) { return "data_structures"; }
   })();
 
+  const savedIncludeComments = (function () {
+    try { return localStorage.getItem("codetrail_tpl_comments") !== "0"; } catch (_) { return true; }
+  })();
+
   const STATE = {
     courseId: savedCourse,
     status: null,
@@ -24,6 +28,8 @@
       viewingVersionSeq: null,
       lastResult: null,
       consulted: false,
+      includeComments: savedIncludeComments,
+      codeBackupWithComments: null,
       code: "",
     },
     // P3 records state
@@ -1169,74 +1175,91 @@
     }
   }
 
-  function buildStarterTemplate(q) {
+  function stripCCommentsKeepLayout(code) {
+    // Remove block comments /* ... */ and line comments // ... while cleaning extra blank lines
+    const noBlock = (code || "").replace(/\/\*[\s\S]*?\*\//g, "");
+    const lines = noBlock.split("\n").map((ln) => {
+      // Avoid stripping // inside string literals naively by only stripping outside quotes
+      let inStr = false;
+      for (let i = 0; i < ln.length - 1; i++) {
+        if (ln[i] === '"' && (i === 0 || ln[i - 1] !== "\\")) inStr = !inStr;
+        if (!inStr && ln[i] === "/" && ln[i + 1] === "/") {
+          return ln.slice(0, i).replace(/\s+$/, "");
+        }
+      }
+      return ln.replace(/\s+$/, "");
+    });
+    const cleaned = [];
+    let blankStreak = 0;
+    for (const ln of lines) {
+      if (ln.trim() === "") {
+        blankStreak++;
+        if (blankStreak <= 1) cleaned.push("");
+      } else {
+        blankStreak = 0;
+        cleaned.push(ln);
+      }
+    }
+    return cleaned.join("\n").replace(/^\n+/, "");
+  }
+
+  function buildStarterTemplate(q, includeComments) {
+    const withCmt = includeComments === undefined ? STATE.practice.includeComments : !!includeComments;
     const title = (q && q.title) || "编程练习";
     const kp = (q && q.knowledge_point) || "";
 
+    let tpl;
     if (kp === "链表") {
-      return (
+      tpl =
         `#include <stdio.h>\n#include <stdlib.h>\n\n` +
         `/* ${title}（${kp}）\n * 思路注释：1. 读入建表  2. 指针调整步骤  3. 释放内存与边界\n */\n` +
         `typedef struct Node {\n    int data;\n    struct Node *next;\n} Node;\n\n` +
-        `int main(void) {\n    /* TODO: 建表并实现核心链表操作 */\n    \n    return 0;\n}\n`
-      );
-    }
-    if (kp === "树") {
-      return (
+        `int main(void) {\n    /* TODO: 建表并实现核心链表操作 */\n    \n    return 0;\n}\n`;
+    } else if (kp === "树") {
+      tpl =
         `#include <stdio.h>\n#include <stdlib.h>\n\n` +
         `/* ${title}（${kp}）\n * 思路注释：1. 建树/输入解析  2. 递归或队列遍历  3. 输出结果\n */\n` +
         `typedef struct TreeNode {\n    char val;\n    struct TreeNode *left;\n    struct TreeNode *right;\n} TreeNode;\n\n` +
-        `int main(void) {\n    /* TODO: 实现二叉树构建与核心遍历逻辑 */\n    \n    return 0;\n}\n`
-      );
-    }
-    if (kp === "串" || kp === "字符串") {
-      return (
+        `int main(void) {\n    /* TODO: 实现二叉树构建与核心遍历逻辑 */\n    \n    return 0;\n}\n`;
+    } else if (kp === "串" || kp === "字符串") {
+      tpl =
         `#include <stdio.h>\n#include <string.h>\n\n` +
         `/* ${title}（${kp}）\n * 思路注释：1. 读入字符串  2. 字符遍历/匹配逻辑  3. 输出结果\n */\n` +
-        `int main(void) {\n    char s[256];\n    /* TODO: 读入并处理字符串 */\n    \n    return 0;\n}\n`
-      );
-    }
-    if (kp === "动态内存") {
-      return (
+        `int main(void) {\n    char s[256];\n    /* TODO: 读入并处理字符串 */\n    \n    return 0;\n}\n`;
+    } else if (kp === "动态内存") {
+      tpl =
         `#include <stdio.h>\n#include <stdlib.h>\n\n` +
         `/* ${title}（${kp}）\n * 思路注释：1. malloc/realloc 分配  2. 数据处理  3. 结束前 free 释放\n */\n` +
-        `int main(void) {\n    /* TODO: 动态分配内存并完成题目要求 */\n    \n    return 0;\n}\n`
-      );
-    }
-    if (kp === "结构体") {
-      return (
+        `int main(void) {\n    /* TODO: 动态分配内存并完成题目要求 */\n    \n    return 0;\n}\n`;
+    } else if (kp === "结构体") {
+      tpl =
         `#include <stdio.h>\n#include <string.h>\n\n` +
         `/* ${title}（${kp}）\n * 思路注释：1. 定义结构体字段  2. 读入数据  3. 排序或运算输出\n */\n` +
         `typedef struct {\n    /* TODO: 补充结构体字段 */\n    int value;\n} Item;\n\n` +
-        `int main(void) {\n    /* TODO: 实现结构体读写与核心处理 */\n    \n    return 0;\n}\n`
-      );
-    }
-    if (kp === "图" || kp === "图论搜索") {
-      return (
+        `int main(void) {\n    /* TODO: 实现结构体读写与核心处理 */\n    \n    return 0;\n}\n`;
+    } else if (kp === "图" || kp === "图论搜索") {
+      tpl =
         `#include <stdio.h>\n\n` +
         `/* ${title}（${kp}）\n * 思路注释：1. 邻接矩阵/网格建图  2. DFS/BFS 或最短路  3. 输出结果\n */\n` +
-        `int main(void) {\n    /* TODO: 读入顶点数/边数并实现图算法 */\n    \n    return 0;\n}\n`
-      );
-    }
-    if (kp === "栈与队列") {
-      return (
+        `int main(void) {\n    /* TODO: 读入顶点数/边数并实现图算法 */\n    \n    return 0;\n}\n`;
+    } else if (kp === "栈与队列") {
+      tpl =
         `#include <stdio.h>\n#include <string.h>\n\n` +
         `/* ${title}（${kp}）\n * 思路注释：1. 数组模拟栈/队列指针  2. 进出操作与判空判满  3. 输出结果\n */\n` +
-        `int main(void) {\n    /* TODO: 实现栈或队列核心逻辑 */\n    \n    return 0;\n}\n`
-      );
-    }
-    if (kp === "线性DP" || kp === "背包与区间DP") {
-      return (
+        `int main(void) {\n    /* TODO: 实现栈或队列核心逻辑 */\n    \n    return 0;\n}\n`;
+    } else if (kp === "线性DP" || kp === "背包与区间DP") {
+      tpl =
         `#include <stdio.h>\n\n` +
         `/* ${title}（${kp}）\n * 思路注释：1. 状态定义 dp[...]  2. 状态转移方程  3. 初始条件与遍历顺序\n */\n` +
-        `int main(void) {\n    /* TODO: 初始化 DP 状态并递推求解 */\n    \n    return 0;\n}\n`
-      );
+        `int main(void) {\n    /* TODO: 初始化 DP 状态并递推求解 */\n    \n    return 0;\n}\n`;
+    } else {
+      tpl =
+        `#include <stdio.h>\n\n` +
+        `/* ${title}${kp ? "（" + kp + "）" : ""}\n * 思路注释：1. 输入格式  2. 核心处理步骤  3. 边界情况\n */\n` +
+        `int main(void) {\n    /* TODO: 在此编写核心逻辑 */\n    \n    return 0;\n}\n`;
     }
-    return (
-      `#include <stdio.h>\n\n` +
-      `/* ${title}${kp ? "（" + kp + "）" : ""}\n * 思路注释：1. 输入格式  2. 核心处理步骤  3. 边界情况\n */\n` +
-      `int main(void) {\n    /* TODO: 在此编写核心逻辑 */\n    \n    return 0;\n}\n`
-    );
+
+    return withCmt ? tpl : stripCCommentsKeepLayout(tpl);
   }
 
   function resetPracticeSession(keepCode) {
@@ -1249,9 +1272,10 @@
     STATE.practice.viewingVersionSeq = null;
     STATE.practice.lastResult = null;
     STATE.practice.consulted = false;
+    STATE.practice.codeBackupWithComments = null;
     if (!keepCode) {
       const q = STATE.practice.questions.find((x) => x.id === STATE.practice.selectedQid);
-      STATE.practice.code = buildStarterTemplate(q);
+      STATE.practice.code = buildStarterTemplate(q, STATE.practice.includeComments);
     }
   }
 
@@ -1483,14 +1507,13 @@
 
         <!-- Center 45%: Editor -->
         <div class="card practice-pane" style="padding:12px;">
-          <div class="card-title" style="margin-bottom:8px;">
+          <div class="card-title" style="margin-bottom:8px;flex-wrap:wrap;gap:6px;">
             <span>C11 代码编辑区</span>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <span class="card-sub">${
-                pr.viewingVersionSeq
-                  ? `只读预览第 #${pr.viewingVersionSeq} 次提交`
-                  : "Tab 缩进 · Enter 自动对齐 · Ctrl+Enter 提交"
-              }</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <label style="font-size:12px;font-weight:400;color:var(--secondary);display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+                <input type="checkbox" id="p2-toggle-comments" ${pr.includeComments ? "checked" : ""} />
+                <span>显示注释</span>
+              </label>
               <button type="button" id="p2-btn-reset-tpl" class="btn btn-text btn-sm" title="恢复当前题目的初始代码骨架">重置骨架</button>
               <button type="button" id="p2-btn-ref-code" class="btn btn-outline btn-sm" title="查看参考代码将自动勾选「查阅资料」">查看参考代码</button>
             </div>
@@ -1649,10 +1672,42 @@
       }
     });
 
+    document.getElementById("p2-toggle-comments").addEventListener("change", (e) => {
+      const showCmt = e.target.checked;
+      pr.includeComments = showCmt;
+      try { localStorage.setItem("codetrail_tpl_comments", showCmt ? "1" : "0"); } catch (_) {}
+
+      const tplWith = buildStarterTemplate(q, true);
+      const tplWithout = buildStarterTemplate(q, false);
+
+      if (showCmt) {
+        if (pr.code.trim() === tplWithout.trim()) {
+          pr.code = tplWith;
+        } else if (pr.codeBackupWithComments != null) {
+          pr.code = pr.codeBackupWithComments;
+        }
+        pr.codeBackupWithComments = null;
+      } else {
+        if (pr.code.trim() === tplWith.trim()) {
+          pr.code = tplWithout;
+        } else {
+          pr.codeBackupWithComments = pr.code;
+          pr.code = stripCCommentsKeepLayout(pr.code);
+        }
+      }
+
+      if (pr.viewingVersionSeq == null) {
+        editor.value = pr.code;
+        updateEditorGutter(editor, gutter);
+        updateEditorStatusBar(editor, statusEl);
+      }
+    });
+
     document.getElementById("p2-btn-reset-tpl").addEventListener("click", () => {
       if (!confirm("确认将编辑区恢复为本题的初始 C11 代码骨架？")) return;
       pr.viewingVersionSeq = null;
-      pr.code = buildStarterTemplate(q);
+      pr.codeBackupWithComments = null;
+      pr.code = buildStarterTemplate(q, pr.includeComments);
       drawPracticeUI();
       toast("已恢复本题初始代码骨架");
     });
