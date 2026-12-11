@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>码迹 CodeTrail · 编程能力成长画像与投入产出分析</title>
+  <link rel="stylesheet" href="/static/style.css?v=3" />
+  <link rel="stylesheet" href="/static/print.css?v=3" media="print" />
+  <script src="/static/echarts.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Fixed Left Sidebar (§7.1, 200px, #1F2731) -->
+    <aside class="sidebar no-print">
+      <div class="brand">
+        <div class="brand-name">码迹 CodeTrail</div>
+        <div class="brand-sub">数据结构学习过程画像</div>
+      </div>
+      <nav class="nav-list" id="main-nav">
+        <a href="#dashboard" class="nav-item" data-page="dashboard">仪表盘</a>
+        <a href="#practice" class="nav-item" data-page="practice">作答</a>
+        <a href="#records" class="nav-item" data-page="records">记录</a>
+        <a href="#io" class="nav-item" data-page="io">投入产出</a>
+        <a href="#trajectory" class="nav-item" data-page="trajectory">成长轨迹</a>
+        <a href="#report" class="nav-item" data-page="report">导出报告</a>
+        <a href="#questions" class="nav-item" data-page="questions">题库管理</a>
+      </nav>
+      <div class="sidebar-footer">
+        <div id="sidebar-gcc-status" class="env-pill">环境检测中</div>
+        <div class="sidebar-note">本地离线运行 · 零外部依赖</div>
+      </div>
+    </aside>
+
+    <!-- Main Right Area -->
+    <div class="main-area">
+      <header class="topbar no-print">
+        <div class="topbar-left">
+          <h1 id="page-title" class="page-title">仪表盘</h1>
+        </div>
+        <div class="topbar-right">
+          <span id="sample-badge" class="sample-badge hidden">示例数据 · 非真实记录</span>
+          <button id="btn-load-sample" class="btn btn-outline">载入示例数据</button>
+          <button id="btn-top-import" class="btn btn-outline">导入</button>
+          <input type="file" id="global-import-file" accept=".json,application/json" class="hidden" />
+          <button id="btn-settings" class="btn btn-outline">设置</button>
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        <div id="page-container" class="content-inner"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Reusable Modal Backdrop -->
+  <div id="modal-root" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true">
+    <div class="modal-box" id="modal-box">
+      <div class="modal-header">
+        <h2 id="modal-title" class="modal-title"></h2>
+        <button id="modal-close" class="modal-close" aria-label="关闭">&times;</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-root" class="toast-root no-print"></div>
+
+  <script src="/static/app.js?v=3"></script>
+</body>
+</html>

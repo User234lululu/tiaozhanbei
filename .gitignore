@@ -1,0 +1,20 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# Runtime SQLite database (auto-generated on startup from seed/questions.json)
+data/*.db
+data/*.db-journal
+data/*.db-wal
+
+# Downloaded tunnel binary (large executable; not part of source code)
+tools/cloudflared.exe
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

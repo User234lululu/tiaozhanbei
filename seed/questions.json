@@ -1,0 +1,922 @@
+[
+  {
+    "title": "顺序表插入元素",
+    "knowledge_point": "顺序表",
+    "difficulty": 1,
+    "time_limit_min": 20,
+    "source_note": "教材习题改编",
+    "statement": "输入顺序表长度 n（1<=n<=100）、n 个整数，以及插入位置 pos（从 1 开始，1<=pos<=n+1）和待插入值 x。在指定位置插入 x 后输出新的顺序表，元素间以单个空格分隔。",
+    "reference_code": "#include <stdio.h>\n\n/* 在顺序表指定位置插入元素 */\nint main(void) {\n    int n, pos, x;\n    int arr[105];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &arr[i]);\n    }\n    scanf(\"%d %d\", &pos, &x);\n    for (int i = n; i >= pos; i--) {\n        arr[i] = arr[i - 1];\n    }\n    arr[pos - 1] = x;\n    n++;\n    for (int i = 0; i < n; i++) {\n        if (i > 0) putchar(' ');\n        printf(\"%d\", arr[i]);\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "4\n1 2 4 5\n3 3\n",
+        "expected": "1 2 3 4 5"
+      },
+      {
+        "input": "3\n10 20 30\n1 5\n",
+        "expected": "5 10 20 30"
+      },
+      {
+        "input": "3\n10 20 30\n4 40\n",
+        "expected": "10 20 30 40"
+      }
+    ]
+  },
+  {
+    "title": "顺序表删除指定值",
+    "knowledge_point": "顺序表",
+    "difficulty": 2,
+    "time_limit_min": 25,
+    "source_note": "教材习题改编",
+    "statement": "输入顺序表长度 n（1<=n<=100）、n 个整数，以及待删除值 x。删除所有等于 x 的元素后输出剩余元素（空格分隔）；若全部被删除则输出 EMPTY。",
+    "reference_code": "#include <stdio.h>\n\n/* 原地双指针删除顺序表中所有等于 x 的元素 */\nint main(void) {\n    int n, x, arr[105];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    scanf(\"%d\", &x);\n    int len = 0;\n    for (int i = 0; i < n; i++) {\n        if (arr[i] != x) arr[len++] = arr[i];\n    }\n    if (len == 0) {\n        printf(\"EMPTY\\n\");\n    } else {\n        for (int i = 0; i < len; i++) {\n            if (i > 0) putchar(' ');\n            printf(\"%d\", arr[i]);\n        }\n        putchar('\\n');\n    }\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "5\n1 2 3 2 4\n2\n",
+        "expected": "1 3 4"
+      },
+      {
+        "input": "3\n7 7 7\n7\n",
+        "expected": "EMPTY"
+      },
+      {
+        "input": "4\n5 6 7 8\n9\n",
+        "expected": "5 6 7 8"
+      }
+    ]
+  },
+  {
+    "title": "有序顺序表合并",
+    "knowledge_point": "顺序表",
+    "difficulty": 3,
+    "time_limit_min": 30,
+    "source_note": "教材习题改编",
+    "statement": "输入两个非递减有序顺序表（先输入长度 n 与 n 个数，再输入长度 m 与 m 个数），将两者合并为一个非递减有序表并输出。",
+    "reference_code": "#include <stdio.h>\n\n/* 二路归并两个有序顺序表 */\nint main(void) {\n    int n, m, a[105], b[105], c[210];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    scanf(\"%d\", &m);\n    for (int i = 0; i < m; i++) scanf(\"%d\", &b[i]);\n    int i = 0, j = 0, k = 0;\n    while (i < n && j < m) {\n        if (a[i] <= b[j]) c[k++] = a[i++];\n        else c[k++] = b[j++];\n    }\n    while (i < n) c[k++] = a[i++];\n    while (j < m) c[k++] = b[j++];\n    for (int p = 0; p < k; p++) {\n        if (p > 0) putchar(' ');\n        printf(\"%d\", c[p]);\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "3\n1 3 5\n3\n2 4 6\n",
+        "expected": "1 2 3 4 5 6"
+      },
+      {
+        "input": "2\n1 2\n3\n3 4 5\n",
+        "expected": "1 2 3 4 5"
+      },
+      {
+        "input": "3\n1 2 2\n2\n2 3\n",
+        "expected": "1 2 2 2 3"
+      }
+    ]
+  },
+  {
+    "title": "顺序表循环左移",
+    "knowledge_point": "顺序表",
+    "difficulty": 4,
+    "time_limit_min": 35,
+    "source_note": "教材习题改编",
+    "statement": "输入长度 n（1<=n<=1000）与左移位数 k（0<=k<=100000），再输入 n 个整数。使用三次逆置法将顺序表原地循环左移 k 位并输出。",
+    "reference_code": "#include <stdio.h>\n\n/* 逆置数组区间 [left, right] */\nvoid reverse_seg(int arr[], int left, int right) {\n    while (left < right) {\n        int tmp = arr[left];\n        arr[left] = arr[right];\n        arr[right] = tmp;\n        left++;\n        right--;\n    }\n}\n\nint main(void) {\n    int n, k, arr[1005];\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    k %= n;\n    if (k > 0) {\n        reverse_seg(arr, 0, k - 1);\n        reverse_seg(arr, k, n - 1);\n        reverse_seg(arr, 0, n - 1);\n    }\n    for (int i = 0; i < n; i++) {\n        if (i > 0) putchar(' ');\n        printf(\"%d\", arr[i]);\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "5 2\n1 2 3 4 5\n",
+        "expected": "3 4 5 1 2"
+      },
+      {
+        "input": "4 4\n9 8 7 6\n",
+        "expected": "9 8 7 6"
+      },
+      {
+        "input": "5 7\n10 20 30 40 50\n",
+        "expected": "30 40 50 10 20"
+      }
+    ]
+  },
+  {
+    "title": "顺序表最大子段和",
+    "knowledge_point": "顺序表",
+    "difficulty": 5,
+    "time_limit_min": 40,
+    "source_note": "教材习题改编",
+    "statement": "输入长度 n（1<=n<=10000）及 n 个整数（可能全为负数），求连续非空子序列的最大元素和。",
+    "reference_code": "#include <stdio.h>\n\n/* Kadane 算法求解连续非空子段最大和 */\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    int val, cur = 0, best = 0;\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &val);\n        if (i == 0) {\n            cur = best = val;\n        } else {\n            cur = (cur + val > val) ? (cur + val) : val;\n            if (cur > best) best = cur;\n        }\n    }\n    printf(\"%d\\n\", best);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "6\n-2 11 -4 13 -5 -2\n",
+        "expected": "20"
+      },
+      {
+        "input": "4\n-5 -2 -9 -1\n",
+        "expected": "-1"
+      },
+      {
+        "input": "5\n1 2 3 4 5\n",
+        "expected": "15"
+      }
+    ]
+  },
+  {
+    "title": "单链表尾插建表与遍历",
+    "knowledge_point": "链表",
+    "difficulty": 1,
+    "time_limit_min": 20,
+    "source_note": "教材习题改编",
+    "statement": "输入整数个数 n（1<=n<=100）及 n 个整数，使用尾插法建立带头结点的单链表，然后顺序遍历输出各结点数据（空格分隔）。",
+    "reference_code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int data;\n    struct Node *next;\n} Node;\n\n/* 尾插法构建单链表并顺序输出 */\nint main(void) {\n    int n, x;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    Node head = {0, NULL};\n    Node *tail = &head;\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &x);\n        Node *node = (Node *)malloc(sizeof(Node));\n        node->data = x;\n        node->next = NULL;\n        tail->next = node;\n        tail = node;\n    }\n    Node *cur = head.next;\n    int first = 1;\n    while (cur != NULL) {\n        if (!first) putchar(' ');\n        printf(\"%d\", cur->data);\n        first = 0;\n        Node *tmp = cur;\n        cur = cur->next;\n        free(tmp);\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "4\n3 1 4 2\n",
+        "expected": "3 1 4 2"
+      },
+      {
+        "input": "1\n99\n",
+        "expected": "99"
+      },
+      {
+        "input": "5\n-1 0 5 8 10\n",
+        "expected": "-1 0 5 8 10"
+      }
+    ]
+  },
+  {
+    "title": "单链表查找倒数第k个结点",
+    "knowledge_point": "链表",
+    "difficulty": 2,
+    "time_limit_min": 25,
+    "source_note": "教材习题改编",
+    "statement": "输入链表长度 n（1<=n<=100）、n 个整数和正整数 k。使用快慢指针一次遍历找到倒数第 k 个结点的值并输出；若不存在则输出 NOT FOUND。",
+    "reference_code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int data;\n    struct Node *next;\n} Node;\n\n/* 快慢双指针查找单链表倒数第 k 个结点 */\nint main(void) {\n    int n, k, x;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    Node head = {0, NULL};\n    Node *tail = &head;\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &x);\n        Node *p = (Node *)malloc(sizeof(Node));\n        p->data = x;\n        p->next = NULL;\n        tail->next = p;\n        tail = p;\n    }\n    scanf(\"%d\", &k);\n    Node *fast = head.next;\n    Node *slow = head.next;\n    int step = 0;\n    while (fast != NULL && step < k) {\n        fast = fast->next;\n        step++;\n    }\n    if (k <= 0 || step < k) {\n        printf(\"NOT FOUND\\n\");\n    } else {\n        while (fast != NULL) {\n            fast = fast->next;\n            slow = slow->next;\n        }\n        printf(\"%d\\n\", slow->data);\n    }\n    Node *cur = head.next;\n    while (cur) {\n        Node *tmp = cur;\n        cur = cur->next;\n        free(tmp);\n    }\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "5\n10 20 30 40 50\n2\n",
+        "expected": "40"
+      },
+      {
+        "input": "3\n1 2 3\n3\n",
+        "expected": "1"
+      },
+      {
+        "input": "3\n1 2 3\n5\n",
+        "expected": "NOT FOUND"
+      }
+    ]
+  },
+  {
+    "title": "单链表就地逆置",
+    "knowledge_point": "链表",
+    "difficulty": 3,
+    "time_limit_min": 30,
+    "source_note": "教材习题改编",
+    "statement": "输入 n（1<=n<=100）和 n 个整数建立单链表，在不额外申请结点空间的前提下就地逆置单链表，并输出逆置后的元素序列。",
+    "reference_code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int data;\n    struct Node *next;\n} Node;\n\n/* 原地三指针翻转单链表 */\nNode *reverse_list(Node *head) {\n    Node *prev = NULL;\n    Node *curr = head;\n    while (curr != NULL) {\n        Node *nxt = curr->next;\n        curr->next = prev;\n        prev = curr;\n        curr = nxt;\n    }\n    return prev;\n}\n\nint main(void) {\n    int n, x;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    Node *head = NULL, *tail = NULL;\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &x);\n        Node *node = (Node *)malloc(sizeof(Node));\n        node->data = x;\n        node->next = NULL;\n        if (!head) head = tail = node;\n        else { tail->next = node; tail = node; }\n    }\n    head = reverse_list(head);\n    Node *cur = head;\n    int first = 1;\n    while (cur) {\n        if (!first) putchar(' ');\n        printf(\"%d\", cur->data);\n        first = 0;\n        Node *tmp = cur;\n        cur = cur->next;\n        free(tmp);\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "5\n1 2 3 4 5\n",
+        "expected": "5 4 3 2 1"
+      },
+      {
+        "input": "2\n7 9\n",
+        "expected": "9 7"
+      },
+      {
+        "input": "1\n42\n",
+        "expected": "42"
+      }
+    ]
+  },
+  {
+    "title": "合并两个有序单链表",
+    "knowledge_point": "链表",
+    "difficulty": 4,
+    "time_limit_min": 35,
+    "source_note": "教材习题改编",
+    "statement": "输入两个非递减有序单链表（分别给出长度和元素），合并为一个非递减有序单链表并输出合并结果。",
+    "reference_code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int data;\n    struct Node *next;\n} Node;\n\nNode *build_list(int n) {\n    Node dummy = {0, NULL};\n    Node *tail = &dummy;\n    for (int i = 0; i < n; i++) {\n        int val;\n        scanf(\"%d\", &val);\n        Node *p = (Node *)malloc(sizeof(Node));\n        p->data = val;\n        p->next = NULL;\n        tail->next = p;\n        tail = p;\n    }\n    return dummy.next;\n}\n\n/* 归并两条有序链表 */\nNode *merge_lists(Node *l1, Node *l2) {\n    Node dummy = {0, NULL};\n    Node *tail = &dummy;\n    while (l1 && l2) {\n        if (l1->data <= l2->data) {\n            tail->next = l1;\n            l1 = l1->next;\n        } else {\n            tail->next = l2;\n            l2 = l2->next;\n        }\n        tail = tail->next;\n    }\n    tail->next = l1 ? l1 : l2;\n    return dummy.next;\n}\n\nint main(void) {\n    int n, m;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    Node *l1 = build_list(n);\n    scanf(\"%d\", &m);\n    Node *l2 = build_list(m);\n    Node *res = merge_lists(l1, l2);\n    int first = 1;\n    while (res) {\n        if (!first) putchar(' ');\n        printf(\"%d\", res->data);\n        first = 0;\n        Node *tmp = res;\n        res = res->next;\n        free(tmp);\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "3\n1 4 7\n3\n2 3 8\n",
+        "expected": "1 2 3 4 7 8"
+      },
+      {
+        "input": "2\n5 9\n2\n1 2\n",
+        "expected": "1 2 5 9"
+      },
+      {
+        "input": "3\n1 1 3\n2\n1 4\n",
+        "expected": "1 1 1 3 4"
+      }
+    ]
+  },
+  {
+    "title": "单链表每k个一组翻转",
+    "knowledge_point": "链表",
+    "difficulty": 5,
+    "time_limit_min": 45,
+    "source_note": "教材习题改编",
+    "statement": "输入链表长度 n（1<=n<=100）、分组大小 k（1<=k<=n）以及 n 个整数。将链表每 k 个结点为一组进行翻转；若末尾不足 k 个结点则保持原顺序。输出翻转后的链表。",
+    "reference_code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct Node {\n    int data;\n    struct Node *next;\n} Node;\n\n/* 按每 k 个结点分组翻转链表 */\nNode *reverse_k_group(Node *head, int k) {\n    Node dummy = {0, head};\n    Node *group_prev = &dummy;\n    while (1) {\n        Node *kth = group_prev;\n        for (int i = 0; i < k && kth; i++) kth = kth->next;\n        if (!kth) break;\n        Node *group_next = kth->next;\n        Node *prev = group_next;\n        Node *curr = group_prev->next;\n        while (curr != group_next) {\n            Node *nxt = curr->next;\n            curr->next = prev;\n            prev = curr;\n            curr = nxt;\n        }\n        Node *old_head = group_prev->next;\n        group_prev->next = kth;\n        group_prev = old_head;\n    }\n    return dummy.next;\n}\n\nint main(void) {\n    int n, k, x;\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n    Node dummy = {0, NULL};\n    Node *tail = &dummy;\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &x);\n        Node *p = (Node *)malloc(sizeof(Node));\n        p->data = x;\n        p->next = NULL;\n        tail->next = p;\n        tail = p;\n    }\n    Node *cur = reverse_k_group(dummy.next, k);\n    int first = 1;\n    while (cur) {\n        if (!first) putchar(' ');\n        printf(\"%d\", cur->data);\n        first = 0;\n        Node *tmp = cur;\n        cur = cur->next;\n        free(tmp);\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "5 2\n1 2 3 4 5\n",
+        "expected": "2 1 4 3 5"
+      },
+      {
+        "input": "6 3\n1 2 3 4 5 6\n",
+        "expected": "3 2 1 6 5 4"
+      },
+      {
+        "input": "4 4\n10 20 30 40\n",
+        "expected": "40 30 20 10"
+      }
+    ]
+  },
+  {
+    "title": "顺序栈括号匹配检验",
+    "knowledge_point": "栈与队列",
+    "difficulty": 1,
+    "time_limit_min": 20,
+    "source_note": "教材习题改编",
+    "statement": "输入一行仅包含 ()[]{} 的字符串（长度不超过 200），使用顺序栈判断括号是否合法匹配，匹配输出 YES，否则输出 NO。",
+    "reference_code": "#include <stdio.h>\n#include <string.h>\n\n/* 利用顺序栈检验括号嵌套合法性 */\nint main(void) {\n    char s[256], stk[256];\n    if (scanf(\"%255s\", s) != 1) return 0;\n    int top = 0;\n    int valid = 1;\n    for (int i = 0; s[i] != '\\0'; i++) {\n        char c = s[i];\n        if (c == '(' || c == '[' || c == '{') {\n            stk[top++] = c;\n        } else {\n            if (top == 0) { valid = 0; break; }\n            char left = stk[--top];\n            if ((c == ')' && left != '(') ||\n                (c == ']' && left != '[') ||\n                (c == '}' && left != '{')) {\n                valid = 0;\n                break;\n            }\n        }\n    }\n    printf(\"%s\\n\", (valid && top == 0) ? \"YES\" : \"NO\");\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "({[]})\n",
+        "expected": "YES"
+      },
+      {
+        "input": "([)]\n",
+        "expected": "NO"
+      },
+      {
+        "input": "((())\n",
+        "expected": "NO"
+      }
+    ]
+  },
+  {
+    "title": "循环队列基本操作模拟",
+    "knowledge_point": "栈与队列",
+    "difficulty": 2,
+    "time_limit_min": 25,
+    "source_note": "教材习题改编",
+    "statement": "输入循环队列容量 cap（1<=cap<=50）和操作数 m。后续 m 行每行为 ENQ x（入队，队满输出 FULL）或 DEQ（出队并输出队头，队空输出 EMPTY）。",
+    "reference_code": "#include <stdio.h>\n#include <string.h>\n\n/* 数组实现固定容量循环队列 */\nint main(void) {\n    int cap, m;\n    if (scanf(\"%d %d\", &cap, &m) != 2) return 0;\n    int q[60], front = 0, rear = 0, size = 0;\n    char op[16];\n    for (int i = 0; i < m; i++) {\n        scanf(\"%15s\", op);\n        if (strcmp(op, \"ENQ\") == 0) {\n            int val;\n            scanf(\"%d\", &val);\n            if (size == cap) {\n                printf(\"FULL\\n\");\n            } else {\n                q[rear] = val;\n                rear = (rear + 1) % cap;\n                size++;\n            }\n        } else if (strcmp(op, \"DEQ\") == 0) {\n            if (size == 0) {\n                printf(\"EMPTY\\n\");\n            } else {\n                printf(\"%d\\n\", q[front]);\n                front = (front + 1) % cap;\n                size--;\n            }\n        }\n    }\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "2 5\nENQ 10\nENQ 20\nENQ 30\nDEQ\nDEQ\n",
+        "expected": "FULL\n10\n20"
+      },
+      {
+        "input": "2 3\nDEQ\nENQ 5\nDEQ\n",
+        "expected": "EMPTY\n5"
+      },
+      {
+        "input": "3 4\nENQ 1\nENQ 2\nDEQ\nENQ 3\n",
+        "expected": "1"
+      }
+    ]
+  },
+  {
+    "title": "后缀表达式求值",
+    "knowledge_point": "栈与队列",
+    "difficulty": 3,
+    "time_limit_min": 30,
+    "source_note": "教材习题改编",
+    "statement": "输入项数 n 以及以空格分隔的 n 个后缀表达式标记（整数或 + - * /），计算并输出整数结果（除法为整除）。",
+    "reference_code": "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n/* 利用操作数栈计算后缀表达式 */\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    int stk[105], top = 0;\n    char tok[32];\n    for (int i = 0; i < n; i++) {\n        scanf(\"%31s\", tok);\n        if (strlen(tok) == 1 && (tok[0] == '+' || tok[0] == '-' || tok[0] == '*' || tok[0] == '/')) {\n            int b = stk[--top];\n            int a = stk[--top];\n            int res = 0;\n            if (tok[0] == '+') res = a + b;\n            else if (tok[0] == '-') res = a - b;\n            else if (tok[0] == '*') res = a * b;\n            else res = a / b;\n            stk[top++] = res;\n        } else {\n            stk[top++] = atoi(tok);\n        }\n    }\n    printf(\"%d\\n\", stk[0]);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "5\n3 4 + 2 *\n",
+        "expected": "14"
+      },
+      {
+        "input": "5\n10 3 - 2 /\n",
+        "expected": "3"
+      },
+      {
+        "input": "7\n2 3 * 5 4 * +\n",
+        "expected": "26"
+      }
+    ]
+  },
+  {
+    "title": "栈混洗合法性判断",
+    "knowledge_point": "栈与队列",
+    "difficulty": 4,
+    "time_limit_min": 35,
+    "source_note": "教材习题改编",
+    "statement": "入栈序列为 1, 2, ..., n（1<=n<=100）。输入 n 和一个长度为 n 的出栈序列，判断该序列是否为合法出栈序列，合法输出 YES，否则输出 NO。",
+    "reference_code": "#include <stdio.h>\n\n/* 模拟进栈出栈过程检验出栈序列合法性 */\nint main(void) {\n    int n, target[105], stk[105];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &target[i]);\n    int top = 0, push_val = 1, ok = 1;\n    for (int i = 0; i < n; i++) {\n        while (push_val <= n && (top == 0 || stk[top - 1] != target[i])) {\n            stk[top++] = push_val++;\n        }\n        if (top > 0 && stk[top - 1] == target[i]) {\n            top--;\n        } else {\n            ok = 0;\n            break;\n        }\n    }\n    printf(\"%s\\n\", ok ? \"YES\" : \"NO\");\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "5\n4 5 3 2 1\n",
+        "expected": "YES"
+      },
+      {
+        "input": "5\n4 3 5 1 2\n",
+        "expected": "NO"
+      },
+      {
+        "input": "3\n2 3 1\n",
+        "expected": "YES"
+      }
+    ]
+  },
+  {
+    "title": "单调队列滑动窗口最大值",
+    "knowledge_point": "栈与队列",
+    "difficulty": 5,
+    "time_limit_min": 45,
+    "source_note": "教材习题改编",
+    "statement": "输入数组长度 n（1<=n<=1000）和窗口大小 k（1<=k<=n），再输入 n 个整数。使用单调双端队列输出每个长度为 k 的滑动窗口内的最大值。",
+    "reference_code": "#include <stdio.h>\n\n/* 单调递减双端队列 O(n) 求滑动窗口最大值 */\nint main(void) {\n    int n, k, arr[1005], dq[1005];\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    int head = 0, tail = 0, first = 1;\n    for (int i = 0; i < n; i++) {\n        while (head < tail && dq[head] <= i - k) head++;\n        while (head < tail && arr[dq[tail - 1]] <= arr[i]) tail--;\n        dq[tail++] = i;\n        if (i >= k - 1) {\n            if (!first) putchar(' ');\n            printf(\"%d\", arr[dq[head]]);\n            first = 0;\n        }\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "8 3\n1 3 -1 -3 5 3 6 7\n",
+        "expected": "3 3 5 5 6 7"
+      },
+      {
+        "input": "4 2\n4 3 2 1\n",
+        "expected": "4 3 2"
+      },
+      {
+        "input": "3 1\n9 2 5\n",
+        "expected": "9 2 5"
+      }
+    ]
+  },
+  {
+    "title": "回文串判定",
+    "knowledge_point": "串",
+    "difficulty": 1,
+    "time_limit_min": 15,
+    "source_note": "教材习题改编",
+    "statement": "输入一个不含空格的字符串（长度不超过 200），判断其是否为回文串，是则输出 YES，否则输出 NO。",
+    "reference_code": "#include <stdio.h>\n#include <string.h>\n\n/* 双指针判断回文串 */\nint main(void) {\n    char s[256];\n    if (scanf(\"%255s\", s) != 1) return 0;\n    int left = 0, right = (int)strlen(s) - 1;\n    int ok = 1;\n    while (left < right) {\n        if (s[left] != s[right]) { ok = 0; break; }\n        left++;\n        right--;\n    }\n    printf(\"%s\\n\", ok ? \"YES\" : \"NO\");\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "abccba\n",
+        "expected": "YES"
+      },
+      {
+        "input": "hello\n",
+        "expected": "NO"
+      },
+      {
+        "input": "level\n",
+        "expected": "YES"
+      }
+    ]
+  },
+  {
+    "title": "朴素模式匹配定位",
+    "knowledge_point": "串",
+    "difficulty": 2,
+    "time_limit_min": 25,
+    "source_note": "教材习题改编",
+    "statement": "输入主串 S 与模式串 P（均不含空格，长度不超过 200），不使用 strstr，返回 P 在 S 中首次出现的下标（从 0 开始），未找到输出 -1。",
+    "reference_code": "#include <stdio.h>\n#include <string.h>\n\n/* 朴素串匹配 BF 算法 */\nint main(void) {\n    char text[256], pat[256];\n    if (scanf(\"%255s %255s\", text, pat) != 2) return 0;\n    int n = (int)strlen(text), m = (int)strlen(pat);\n    int ans = -1;\n    for (int i = 0; i <= n - m; i++) {\n        int j = 0;\n        while (j < m && text[i + j] == pat[j]) j++;\n        if (j == m) { ans = i; break; }\n    }\n    printf(\"%d\\n\", ans);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "ababcabcacbab abcac\n",
+        "expected": "5"
+      },
+      {
+        "input": "aaaaaa b\n",
+        "expected": "-1"
+      },
+      {
+        "input": "codetrail code\n",
+        "expected": "0"
+      }
+    ]
+  },
+  {
+    "title": "KMP算法求next数组",
+    "knowledge_point": "串",
+    "difficulty": 3,
+    "time_limit_min": 30,
+    "source_note": "教材习题改编",
+    "statement": "输入模式串 P（长度 1<=m<=200），计算并输出其前缀函数（最长相等真前后缀长度数组，0-indexed），空格分隔。",
+    "reference_code": "#include <stdio.h>\n#include <string.h>\n\n/* KMP 前缀函数数组计算 */\nint main(void) {\n    char pat[256];\n    int pi[256];\n    if (scanf(\"%255s\", pat) != 1) return 0;\n    int m = (int)strlen(pat);\n    pi[0] = 0;\n    for (int i = 1, j = 0; i < m; i++) {\n        while (j > 0 && pat[i] != pat[j]) j = pi[j - 1];\n        if (pat[i] == pat[j]) j++;\n        pi[i] = j;\n    }\n    for (int i = 0; i < m; i++) {\n        if (i > 0) putchar(' ');\n        printf(\"%d\", pi[i]);\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "ababa\n",
+        "expected": "0 0 1 2 3"
+      },
+      {
+        "input": "aabaaac\n",
+        "expected": "0 1 0 1 2 2 0"
+      },
+      {
+        "input": "abcd\n",
+        "expected": "0 0 0 0"
+      }
+    ]
+  },
+  {
+    "title": "KMP统计子串出现次数",
+    "knowledge_point": "串",
+    "difficulty": 4,
+    "time_limit_min": 35,
+    "source_note": "教材习题改编",
+    "statement": "输入主串 S 和模式串 P（长度不超过 1000），使用 KMP 算法统计 P 在 S 中出现的总次数（允许重叠匹配）。",
+    "reference_code": "#include <stdio.h>\n#include <string.h>\n\n/* KMP 统计允许重叠的子串出现次数 */\nint main(void) {\n    char s[1005], p[1005];\n    int pi[1005];\n    if (scanf(\"%1000s %1000s\", s, p) != 2) return 0;\n    int n = (int)strlen(s), m = (int)strlen(p);\n    pi[0] = 0;\n    for (int i = 1, j = 0; i < m; i++) {\n        while (j > 0 && p[i] != p[j]) j = pi[j - 1];\n        if (p[i] == p[j]) j++;\n        pi[i] = j;\n    }\n    int count = 0;\n    for (int i = 0, j = 0; i < n; i++) {\n        while (j > 0 && s[i] != p[j]) j = pi[j - 1];\n        if (s[i] == p[j]) j++;\n        if (j == m) {\n            count++;\n            j = pi[j - 1];\n        }\n    }\n    printf(\"%d\\n\", count);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "abababa aba\n",
+        "expected": "3"
+      },
+      {
+        "input": "aaaaa aa\n",
+        "expected": "4"
+      },
+      {
+        "input": "abcdef xyz\n",
+        "expected": "0"
+      }
+    ]
+  },
+  {
+    "title": "最长公共前缀与最长回文子串长度",
+    "knowledge_point": "串",
+    "difficulty": 5,
+    "time_limit_min": 40,
+    "source_note": "教材习题改编",
+    "statement": "输入一个不含空格的字符串 S（长度 1<=n<=500），求 S 中最长回文子串的长度并输出。",
+    "reference_code": "#include <stdio.h>\n#include <string.h>\n\n/* 中心扩展法求解最长回文子串长度 */\nint expand(const char *s, int n, int left, int right) {\n    while (left >= 0 && right < n && s[left] == s[right]) {\n        left--;\n        right++;\n    }\n    return right - left - 1;\n}\n\nint main(void) {\n    char s[505];\n    if (scanf(\"%500s\", s) != 1) return 0;\n    int n = (int)strlen(s), best = 1;\n    for (int i = 0; i < n; i++) {\n        int len1 = expand(s, n, i, i);\n        int len2 = expand(s, n, i, i + 1);\n        if (len1 > best) best = len1;\n        if (len2 > best) best = len2;\n    }\n    printf(\"%d\\n\", best);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "babad\n",
+        "expected": "3"
+      },
+      {
+        "input": "cbbd\n",
+        "expected": "2"
+      },
+      {
+        "input": "abacdfgdcaba\n",
+        "expected": "3"
+      }
+    ]
+  },
+  {
+    "title": "二叉树先序建树与中序遍历",
+    "knowledge_point": "树",
+    "difficulty": 1,
+    "time_limit_min": 25,
+    "source_note": "教材习题改编",
+    "statement": "输入扩展先序遍历字符串（字母表示结点，# 表示空树），构建二叉树并输出其中序遍历序列（无空格）。",
+    "reference_code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct TreeNode {\n    char val;\n    struct TreeNode *left, *right;\n} TreeNode;\n\nstatic char buf[256];\nstatic int pos = 0;\n\n/* 扩展先序构建二叉树 */\nTreeNode *build_tree(void) {\n    char c = buf[pos++];\n    if (c == '\\0' || c == '#') return NULL;\n    TreeNode *node = (TreeNode *)malloc(sizeof(TreeNode));\n    node->val = c;\n    node->left = build_tree();\n    node->right = build_tree();\n    return node;\n}\n\nvoid inorder(TreeNode *root) {\n    if (!root) return;\n    inorder(root->left);\n    putchar(root->val);\n    inorder(root->right);\n    free(root);\n}\n\nint main(void) {\n    if (scanf(\"%255s\", buf) != 1) return 0;\n    pos = 0;\n    TreeNode *root = build_tree();\n    inorder(root);\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "ABD##E##C##\n",
+        "expected": "DBEAC"
+      },
+      {
+        "input": "AB#D##C##\n",
+        "expected": "BDAC"
+      },
+      {
+        "input": "A##\n",
+        "expected": "A"
+      }
+    ]
+  },
+  {
+    "title": "二叉树高度与叶子结点计数",
+    "knowledge_point": "树",
+    "difficulty": 2,
+    "time_limit_min": 25,
+    "source_note": "教材习题改编",
+    "statement": "输入扩展先序字符串（# 表示空结点），计算并输出该二叉树的高度和叶子结点个数（以空格分隔）。",
+    "reference_code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct TreeNode {\n    char val;\n    struct TreeNode *left, *right;\n} TreeNode;\n\nstatic char buf[256];\nstatic int pos = 0;\n\nTreeNode *build_tree(void) {\n    char c = buf[pos++];\n    if (c == '\\0' || c == '#') return NULL;\n    TreeNode *node = (TreeNode *)malloc(sizeof(TreeNode));\n    node->val = c;\n    node->left = build_tree();\n    node->right = build_tree();\n    return node;\n}\n\n/* 递归计算二叉树高度 */\nint tree_height(TreeNode *root) {\n    if (!root) return 0;\n    int lh = tree_height(root->left);\n    int rh = tree_height(root->right);\n    return (lh > rh ? lh : rh) + 1;\n}\n\n/* 递归统计叶子结点数 */\nint count_leaves(TreeNode *root) {\n    if (!root) return 0;\n    if (!root->left && !root->right) return 1;\n    return count_leaves(root->left) + count_leaves(root->right);\n}\n\nvoid free_tree(TreeNode *root) {\n    if (!root) return;\n    free_tree(root->left);\n    free_tree(root->right);\n    free(root);\n}\n\nint main(void) {\n    if (scanf(\"%255s\", buf) != 1) return 0;\n    pos = 0;\n    TreeNode *root = build_tree();\n    printf(\"%d %d\\n\", tree_height(root), count_leaves(root));\n    free_tree(root);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "ABD##E##C##\n",
+        "expected": "3 3"
+      },
+      {
+        "input": "A#B#C##\n",
+        "expected": "3 1"
+      },
+      {
+        "input": "#\n",
+        "expected": "0 0"
+      }
+    ]
+  },
+  {
+    "title": "二叉树层次遍历",
+    "knowledge_point": "树",
+    "difficulty": 3,
+    "time_limit_min": 30,
+    "source_note": "教材习题改编",
+    "statement": "输入扩展先序字符串（# 表示空结点），使用队列实现二叉树的层次遍历，输出结点字符序列。",
+    "reference_code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct TreeNode {\n    char val;\n    struct TreeNode *left, *right;\n} TreeNode;\n\nstatic char buf[256];\nstatic int pos = 0;\n\nTreeNode *build_tree(void) {\n    char c = buf[pos++];\n    if (c == '\\0' || c == '#') return NULL;\n    TreeNode *node = (TreeNode *)malloc(sizeof(TreeNode));\n    node->val = c;\n    node->left = build_tree();\n    node->right = build_tree();\n    return node;\n}\n\n/* 队列实现二叉树层序遍历 */\nint main(void) {\n    if (scanf(\"%255s\", buf) != 1) return 0;\n    pos = 0;\n    TreeNode *root = build_tree();\n    TreeNode *q[256];\n    int head = 0, tail = 0;\n    if (root) q[tail++] = root;\n    while (head < tail) {\n        TreeNode *cur = q[head++];\n        putchar(cur->val);\n        if (cur->left) q[tail++] = cur->left;\n        if (cur->right) q[tail++] = cur->right;\n        free(cur);\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "ABD##E##CF###\n",
+        "expected": "ABCDEF"
+      },
+      {
+        "input": "AB#C##D##\n",
+        "expected": "ABDC"
+      },
+      {
+        "input": "X##\n",
+        "expected": "X"
+      }
+    ]
+  },
+  {
+    "title": "由先序和中序序列还原后序遍历",
+    "knowledge_point": "树",
+    "difficulty": 4,
+    "time_limit_min": 35,
+    "source_note": "教材习题改编",
+    "statement": "输入某二叉树（结点字符互异）的先序遍历序列和中序遍历序列，还原并输出其后序遍历序列。",
+    "reference_code": "#include <stdio.h>\n#include <string.h>\n\n/* 分治由先序与中序直接输出后序序列 */\nvoid print_post(const char *pre, const char *in, int len) {\n    if (len <= 0) return;\n    char root = pre[0];\n    int idx = 0;\n    while (idx < len && in[idx] != root) idx++;\n    print_post(pre + 1, in, idx);\n    print_post(pre + 1 + idx, in + idx + 1, len - idx - 1);\n    putchar(root);\n}\n\nint main(void) {\n    char pre[128], in[128];\n    if (scanf(\"%127s %127s\", pre, in) != 2) return 0;\n    print_post(pre, in, (int)strlen(pre));\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "ABDEC DBEAC\n",
+        "expected": "DEBCA"
+      },
+      {
+        "input": "ABDC BDAC\n",
+        "expected": "DBCA"
+      },
+      {
+        "input": "ABC CBA\n",
+        "expected": "CBA"
+      }
+    ]
+  },
+  {
+    "title": "哈夫曼树带权路径长度WPL",
+    "knowledge_point": "树",
+    "difficulty": 5,
+    "time_limit_min": 40,
+    "source_note": "教材习题改编",
+    "statement": "输入叶子结点数 n（2<=n<=100）及 n 个正整数权值，构造哈夫曼树并输出最小带权路径长度 WPL。",
+    "reference_code": "#include <stdio.h>\n\n/* 贪心构造哈夫曼树计算最小 WPL */\nint main(void) {\n    int n, w[205];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &w[i]);\n    int count = n, wpl = 0;\n    while (count > 1) {\n        int m1 = 0, m2 = 1;\n        if (w[m2] < w[m1]) { int t = m1; m1 = m2; m2 = t; }\n        for (int i = 2; i < count; i++) {\n            if (w[i] < w[m1]) { m2 = m1; m1 = i; }\n            else if (w[i] < w[m2]) { m2 = i; }\n        }\n        int merged = w[m1] + w[m2];\n        wpl += merged;\n        if (m1 > m2) { int t = m1; m1 = m2; m2 = t; }\n        w[m1] = merged;\n        w[m2] = w[count - 1];\n        count--;\n    }\n    printf(\"%d\\n\", wpl);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "4\n2 3 4 5\n",
+        "expected": "28"
+      },
+      {
+        "input": "5\n5 29 7 8 14\n",
+        "expected": "129"
+      },
+      {
+        "input": "2\n10 20\n",
+        "expected": "30"
+      }
+    ]
+  },
+  {
+    "title": "无向图邻接矩阵与顶点度数",
+    "knowledge_point": "图",
+    "difficulty": 1,
+    "time_limit_min": 20,
+    "source_note": "教材习题改编",
+    "statement": "输入无向图顶点数 n（1<=n<=50，编号 0..n-1）与边数 m，随后 m 行每行输入一条边 u v。输出每个顶点的度数（空格分隔）。",
+    "reference_code": "#include <stdio.h>\n\n/* 使用邻接矩阵统计无向图各顶点度数 */\nint main(void) {\n    int n, m, adj[55][55] = {0};\n    if (scanf(\"%d %d\", &n, &m) != 2) return 0;\n    for (int i = 0; i < m; i++) {\n        int u, v;\n        scanf(\"%d %d\", &u, &v);\n        adj[u][v] = 1;\n        adj[v][u] = 1;\n    }\n    for (int i = 0; i < n; i++) {\n        int deg = 0;\n        for (int j = 0; j < n; j++) deg += adj[i][j];\n        if (i > 0) putchar(' ');\n        printf(\"%d\", deg);\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "4 4\n0 1\n0 2\n1 2\n2 3\n",
+        "expected": "2 2 3 1"
+      },
+      {
+        "input": "3 0\n",
+        "expected": "0 0 0"
+      },
+      {
+        "input": "3 3\n0 1\n1 2\n2 0\n",
+        "expected": "2 2 2"
+      }
+    ]
+  },
+  {
+    "title": "无向图广度优先遍历BFS",
+    "knowledge_point": "图",
+    "difficulty": 2,
+    "time_limit_min": 25,
+    "source_note": "教材习题改编",
+    "statement": "输入顶点数 n（1<=n<=50，编号 0..n-1）、边数 m 和起点 s，随后 m 行输入无向边 u v。按邻接点编号从小到大顺序输出从 s 出发的 BFS 序列。",
+    "reference_code": "#include <stdio.h>\n\n/* 邻接矩阵实现无向图 BFS */\nint main(void) {\n    int n, m, s, adj[55][55] = {0}, vis[55] = {0}, q[55];\n    if (scanf(\"%d %d %d\", &n, &m, &s) != 3) return 0;\n    for (int i = 0; i < m; i++) {\n        int u, v;\n        scanf(\"%d %d\", &u, &v);\n        adj[u][v] = adj[v][u] = 1;\n    }\n    int head = 0, tail = 0, first = 1;\n    q[tail++] = s;\n    vis[s] = 1;\n    while (head < tail) {\n        int cur = q[head++];\n        if (!first) putchar(' ');\n        printf(\"%d\", cur);\n        first = 0;\n        for (int v = 0; v < n; v++) {\n            if (adj[cur][v] && !vis[v]) {\n                vis[v] = 1;\n                q[tail++] = v;\n            }\n        }\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "5 5 0\n0 1\n0 2\n1 3\n2 4\n1 2\n",
+        "expected": "0 1 2 3 4"
+      },
+      {
+        "input": "4 3 2\n0 1\n1 2\n2 3\n",
+        "expected": "2 1 3 0"
+      },
+      {
+        "input": "3 1 0\n0 2\n",
+        "expected": "0 2"
+      }
+    ]
+  },
+  {
+    "title": "无向图连通分量个数",
+    "knowledge_point": "图",
+    "difficulty": 3,
+    "time_limit_min": 30,
+    "source_note": "教材习题改编",
+    "statement": "输入无向图顶点数 n（1<=n<=100，编号 0..n-1）与边数 m，随后 m 行输入边 u v。使用 DFS 统计并输出该无向图的连通分量个数。",
+    "reference_code": "#include <stdio.h>\n\nstatic int adj[105][105];\nstatic int vis[105];\nstatic int n_nodes;\n\n/* 深度优先遍历标记同一连通分量 */\nvoid dfs(int u) {\n    vis[u] = 1;\n    for (int v = 0; v < n_nodes; v++) {\n        if (adj[u][v] && !vis[v]) dfs(v);\n    }\n}\n\nint main(void) {\n    int m;\n    if (scanf(\"%d %d\", &n_nodes, &m) != 2) return 0;\n    for (int i = 0; i < m; i++) {\n        int u, v;\n        scanf(\"%d %d\", &u, &v);\n        adj[u][v] = adj[v][u] = 1;\n    }\n    int comps = 0;\n    for (int i = 0; i < n_nodes; i++) {\n        if (!vis[i]) {\n            comps++;\n            dfs(i);\n        }\n    }\n    printf(\"%d\\n\", comps);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "5 3\n0 1\n1 2\n3 4\n",
+        "expected": "2"
+      },
+      {
+        "input": "4 0\n",
+        "expected": "4"
+      },
+      {
+        "input": "4 3\n0 1\n1 2\n2 3\n",
+        "expected": "1"
+      }
+    ]
+  },
+  {
+    "title": "有向无环图拓扑排序判定",
+    "knowledge_point": "图",
+    "difficulty": 4,
+    "time_limit_min": 35,
+    "source_note": "教材习题改编",
+    "statement": "输入有向图顶点数 n（1<=n<=50，编号 0..n-1）与边数 m，随后 m 行输入有向边 u v。使用 Kahn 算法判断是否存在拓扑序列，存在输出 YES，存在环输出 NO。",
+    "reference_code": "#include <stdio.h>\n\n/* Kahn 队列入度法检测有向图是否存在拓扑序列 */\nint main(void) {\n    int n, m, adj[55][55] = {0}, indeg[55] = {0}, q[55];\n    if (scanf(\"%d %d\", &n, &m) != 2) return 0;\n    for (int i = 0; i < m; i++) {\n        int u, v;\n        scanf(\"%d %d\", &u, &v);\n        if (!adj[u][v]) {\n            adj[u][v] = 1;\n            indeg[v]++;\n        }\n    }\n    int head = 0, tail = 0, visited = 0;\n    for (int i = 0; i < n; i++) {\n        if (indeg[i] == 0) q[tail++] = i;\n    }\n    while (head < tail) {\n        int cur = q[head++];\n        visited++;\n        for (int v = 0; v < n; v++) {\n            if (adj[cur][v]) {\n                indeg[v]--;\n                if (indeg[v] == 0) q[tail++] = v;\n            }\n        }\n    }\n    printf(\"%s\\n\", visited == n ? \"YES\" : \"NO\");\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "4 4\n0 1\n0 2\n1 3\n2 3\n",
+        "expected": "YES"
+      },
+      {
+        "input": "3 3\n0 1\n1 2\n2 0\n",
+        "expected": "NO"
+      },
+      {
+        "input": "3 1\n1 2\n",
+        "expected": "YES"
+      }
+    ]
+  },
+  {
+    "title": "Dijkstra单源最短路径",
+    "knowledge_point": "图",
+    "difficulty": 5,
+    "time_limit_min": 45,
+    "source_note": "教材习题改编",
+    "statement": "输入带权有向图顶点数 n（1<=n<=50，编号 0..n-1）、边数 m、起点 s 和终点 t，随后 m 行输入 u v w（w>0）。输出 s 到 t 的最短路径长度，不可达输出 -1。",
+    "reference_code": "#include <stdio.h>\n\n#define INF 1000000000\n\n/* 朴素 Dijkstra 求解非负权最短路 */\nint main(void) {\n    int n, m, s, t;\n    int g[55][55], dist[55], used[55] = {0};\n    if (scanf(\"%d %d %d %d\", &n, &m, &s, &t) != 4) return 0;\n    for (int i = 0; i < n; i++) {\n        dist[i] = INF;\n        for (int j = 0; j < n; j++) g[i][j] = (i == j) ? 0 : INF;\n    }\n    for (int i = 0; i < m; i++) {\n        int u, v, w;\n        scanf(\"%d %d %d\", &u, &v, &w);\n        if (w < g[u][v]) g[u][v] = w;\n    }\n    dist[s] = 0;\n    for (int iter = 0; iter < n; iter++) {\n        int best = -1;\n        for (int i = 0; i < n; i++) {\n            if (!used[i] && (best == -1 || dist[i] < dist[best])) best = i;\n        }\n        if (best == -1 || dist[best] == INF) break;\n        used[best] = 1;\n        for (int v = 0; v < n; v++) {\n            if (!used[v] && g[best][v] < INF && dist[best] + g[best][v] < dist[v]) {\n                dist[v] = dist[best] + g[best][v];\n            }\n        }\n    }\n    printf(\"%d\\n\", dist[t] == INF ? -1 : dist[t]);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "4 5 0 3\n0 1 2\n0 2 5\n1 2 1\n1 3 6\n2 3 2\n",
+        "expected": "5"
+      },
+      {
+        "input": "3 1 0 2\n0 1 4\n",
+        "expected": "-1"
+      },
+      {
+        "input": "3 3 0 2\n0 1 3\n1 2 4\n0 2 10\n",
+        "expected": "7"
+      }
+    ]
+  },
+  {
+    "title": "哨兵顺序查找",
+    "knowledge_point": "查找",
+    "difficulty": 1,
+    "time_limit_min": 15,
+    "source_note": "教材习题改编",
+    "statement": "输入数组长度 n（1<=n<=100）、n 个整数及目标值 key。返回 key 首次出现的下标（从 1 开始），未找到输出 0。",
+    "reference_code": "#include <stdio.h>\n\n/* 经典带监视哨的顺序查找 */\nint main(void) {\n    int n, key, arr[105];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 1; i <= n; i++) scanf(\"%d\", &arr[i]);\n    scanf(\"%d\", &key);\n    int pos = 0;\n    for (int i = 1; i <= n; i++) {\n        if (arr[i] == key) { pos = i; break; }\n    }\n    printf(\"%d\\n\", pos);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "5\n4 9 2 7 5\n7\n",
+        "expected": "4"
+      },
+      {
+        "input": "4\n1 2 3 4\n8\n",
+        "expected": "0"
+      },
+      {
+        "input": "3\n6 6 6\n6\n",
+        "expected": "1"
+      }
+    ]
+  },
+  {
+    "title": "有序数组二分查找",
+    "knowledge_point": "查找",
+    "difficulty": 2,
+    "time_limit_min": 20,
+    "source_note": "教材习题改编",
+    "statement": "输入升序数组长度 n（1<=n<=1000）、n 个严格递增整数与目标值 key。使用二分查找返回目标下标（0-indexed），未找到输出 -1。",
+    "reference_code": "#include <stdio.h>\n\n/* 标准迭代二分查找 */\nint main(void) {\n    int n, key, arr[1005];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    scanf(\"%d\", &key);\n    int left = 0, right = n - 1, ans = -1;\n    while (left <= right) {\n        int mid = left + (right - left) / 2;\n        if (arr[mid] == key) { ans = mid; break; }\n        else if (arr[mid] < key) left = mid + 1;\n        else right = mid - 1;\n    }\n    printf(\"%d\\n\", ans);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "6\n1 3 5 7 9 11\n7\n",
+        "expected": "3"
+      },
+      {
+        "input": "5\n2 4 6 8 10\n5\n",
+        "expected": "-1"
+      },
+      {
+        "input": "4\n10 20 30 40\n10\n",
+        "expected": "0"
+      }
+    ]
+  },
+  {
+    "title": "二分查找首个大于等于目标的位置",
+    "knowledge_point": "查找",
+    "difficulty": 3,
+    "time_limit_min": 25,
+    "source_note": "教材习题改编",
+    "statement": "输入非递减数组长度 n（1<=n<=1000）、n 个整数与目标值 key，返回第一个大于等于 key 的元素下标（0-indexed）；若所有元素均小于 key，输出 n。",
+    "reference_code": "#include <stdio.h>\n\n/* 二分下界 lower_bound 查找 */\nint main(void) {\n    int n, key, arr[1005];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    scanf(\"%d\", &key);\n    int left = 0, right = n;\n    while (left < right) {\n        int mid = left + (right - left) / 2;\n        if (arr[mid] >= key) right = mid;\n        else left = mid + 1;\n    }\n    printf(\"%d\\n\", left);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "6\n1 2 2 2 5 8\n2\n",
+        "expected": "1"
+      },
+      {
+        "input": "4\n1 3 5 7\n10\n",
+        "expected": "4"
+      },
+      {
+        "input": "4\n2 4 6 8\n1\n",
+        "expected": "0"
+      }
+    ]
+  },
+  {
+    "title": "二叉排序树插入与中序输出",
+    "knowledge_point": "查找",
+    "difficulty": 4,
+    "time_limit_min": 35,
+    "source_note": "教材习题改编",
+    "statement": "输入整数个数 n（1<=n<=100）和 n 个互异整数，依次插入二叉排序树（BST），然后输出中序遍历结果（空格分隔）。",
+    "reference_code": "#include <stdio.h>\n#include <stdlib.h>\n\ntypedef struct BSTNode {\n    int key;\n    struct BSTNode *left, *right;\n} BSTNode;\n\n/* 递归向 BST 插入关键字 */\nBSTNode *bst_insert(BSTNode *root, int key) {\n    if (!root) {\n        BSTNode *node = (BSTNode *)malloc(sizeof(BSTNode));\n        node->key = key;\n        node->left = node->right = NULL;\n        return node;\n    }\n    if (key < root->key) root->left = bst_insert(root->left, key);\n    else if (key > root->key) root->right = bst_insert(root->right, key);\n    return root;\n}\n\nstatic int printed = 0;\nvoid bst_inorder(BSTNode *root) {\n    if (!root) return;\n    bst_inorder(root->left);\n    if (printed) putchar(' ');\n    printf(\"%d\", root->key);\n    printed = 1;\n    bst_inorder(root->right);\n    free(root);\n}\n\nint main(void) {\n    int n, x;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    BSTNode *root = NULL;\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &x);\n        root = bst_insert(root, x);\n    }\n    printed = 0;\n    bst_inorder(root);\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "5\n5 3 8 1 4\n",
+        "expected": "1 3 4 5 8"
+      },
+      {
+        "input": "4\n10 20 5 15\n",
+        "expected": "5 10 15 20"
+      },
+      {
+        "input": "3\n9 2 7\n",
+        "expected": "2 7 9"
+      }
+    ]
+  },
+  {
+    "title": "线性探测哈希表查找与探测次数",
+    "knowledge_point": "查找",
+    "difficulty": 5,
+    "time_limit_min": 40,
+    "source_note": "教材习题改编",
+    "statement": "给定哈希表长度 m（素数，5<=m<=97），散列函数 H(k)=k%m，冲突采用线性探测再散列。输入 m、插入元素个数 n（n<m）、n 个非负整数和查询关键字 q。输出两数：查找到的槽位下标（未找到为 -1）及总探测次数。",
+    "reference_code": "#include <stdio.h>\n\n/* 开放定址线性探测法构建并查询哈希表 */\nint main(void) {\n    int m, n, q, table[105];\n    if (scanf(\"%d %d\", &m, &n) != 2) return 0;\n    for (int i = 0; i < m; i++) table[i] = -1;\n    for (int i = 0; i < n; i++) {\n        int val;\n        scanf(\"%d\", &val);\n        int idx = val % m;\n        while (table[idx] != -1) idx = (idx + 1) % m;\n        table[idx] = val;\n    }\n    scanf(\"%d\", &q);\n    int idx = q % m, probes = 0, found = -1;\n    for (int step = 0; step < m; step++) {\n        probes++;\n        int pos = (idx + step) % m;\n        if (table[pos] == q) { found = pos; break; }\n        if (table[pos] == -1) break;\n    }\n    printf(\"%d %d\\n\", found, probes);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "7 4\n14 21 28 1\n1\n",
+        "expected": "3 3"
+      },
+      {
+        "input": "7 3\n7 14 21\n28\n",
+        "expected": "-1 4"
+      },
+      {
+        "input": "11 3\n12 23 34\n12\n",
+        "expected": "1 1"
+      }
+    ]
+  },
+  {
+    "title": "直接插入排序",
+    "knowledge_point": "排序",
+    "difficulty": 1,
+    "time_limit_min": 20,
+    "source_note": "教材习题改编",
+    "statement": "输入长度 n（1<=n<=100）和 n 个整数，使用直接插入排序将其按非递减顺序排列并输出。",
+    "reference_code": "#include <stdio.h>\n\n/* 直接插入排序 */\nint main(void) {\n    int n, arr[105];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    for (int i = 1; i < n; i++) {\n        int key = arr[i];\n        int j = i - 1;\n        while (j >= 0 && arr[j] > key) {\n            arr[j + 1] = arr[j];\n            j--;\n        }\n        arr[j + 1] = key;\n    }\n    for (int i = 0; i < n; i++) {\n        if (i > 0) putchar(' ');\n        printf(\"%d\", arr[i]);\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "5\n5 2 4 6 1\n",
+        "expected": "1 2 4 5 6"
+      },
+      {
+        "input": "4\n9 7 5 3\n",
+        "expected": "3 5 7 9"
+      },
+      {
+        "input": "3\n2 2 1\n",
+        "expected": "1 2 2"
+      }
+    ]
+  },
+  {
+    "title": "冒泡排序与交换次数统计",
+    "knowledge_point": "排序",
+    "difficulty": 2,
+    "time_limit_min": 20,
+    "source_note": "教材习题改编",
+    "statement": "输入长度 n（1<=n<=100）和 n 个整数，执行相邻元素冒泡排序，第一行输出排序后数组，第二行输出相邻交换总次数。",
+    "reference_code": "#include <stdio.h>\n\n/* 冒泡排序并记录相邻交换次数 */\nint main(void) {\n    int n, arr[105];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    int swaps = 0;\n    for (int i = 0; i < n - 1; i++) {\n        for (int j = 0; j < n - 1 - i; j++) {\n            if (arr[j] > arr[j + 1]) {\n                int tmp = arr[j];\n                arr[j] = arr[j + 1];\n                arr[j + 1] = tmp;\n                swaps++;\n            }\n        }\n    }\n    for (int i = 0; i < n; i++) {\n        if (i > 0) putchar(' ');\n        printf(\"%d\", arr[i]);\n    }\n    printf(\"\\n%d\\n\", swaps);\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "4\n4 3 2 1\n",
+        "expected": "1 2 3 4\n6"
+      },
+      {
+        "input": "4\n1 2 3 4\n",
+        "expected": "1 2 3 4\n0"
+      },
+      {
+        "input": "5\n3 1 4 1 5\n",
+        "expected": "1 1 3 4 5\n3"
+      }
+    ]
+  },
+  {
+    "title": "快速排序实现",
+    "knowledge_point": "排序",
+    "difficulty": 3,
+    "time_limit_min": 30,
+    "source_note": "教材习题改编",
+    "statement": "输入长度 n（1<=n<=1000）和 n 个整数，使用快速排序将其升序排列并输出。",
+    "reference_code": "#include <stdio.h>\n\n/* 快速排序双路划分 */\nvoid quick_sort(int arr[], int left, int right) {\n    if (left >= right) return;\n    int pivot = arr[(left + right) / 2];\n    int i = left, j = right;\n    while (i <= j) {\n        while (arr[i] < pivot) i++;\n        while (arr[j] > pivot) j--;\n        if (i <= j) {\n            int tmp = arr[i];\n            arr[i] = arr[j];\n            arr[j] = tmp;\n            i++;\n            j--;\n        }\n    }\n    if (left < j) quick_sort(arr, left, j);\n    if (i < right) quick_sort(arr, i, right);\n}\n\nint main(void) {\n    int n, arr[1005];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    quick_sort(arr, 0, n - 1);\n    for (int i = 0; i < n; i++) {\n        if (i > 0) putchar(' ');\n        printf(\"%d\", arr[i]);\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "6\n10 7 8 9 1 5\n",
+        "expected": "1 5 7 8 9 10"
+      },
+      {
+        "input": "5\n-3 0 2 -1 4\n",
+        "expected": "-3 -1 0 2 4"
+      },
+      {
+        "input": "1\n7\n",
+        "expected": "7"
+      }
+    ]
+  },
+  {
+    "title": "归并排序与逆序对计数",
+    "knowledge_point": "排序",
+    "difficulty": 4,
+    "time_limit_min": 35,
+    "source_note": "教材习题改编",
+    "statement": "输入长度 n（1<=n<=1000）和 n 个整数，使用归并排序统计并输出数组中的逆序对总数。",
+    "reference_code": "#include <stdio.h>\n\nstatic int arr[1005], tmp[1005];\n\n/* 归并排序同时统计逆序对数量 */\nlong long merge_count(int left, int right) {\n    if (left >= right) return 0;\n    int mid = (left + right) / 2;\n    long long inv = merge_count(left, mid) + merge_count(mid + 1, right);\n    int i = left, j = mid + 1, k = left;\n    while (i <= mid && j <= right) {\n        if (arr[i] <= arr[j]) {\n            tmp[k++] = arr[i++];\n        } else {\n            tmp[k++] = arr[j++];\n            inv += (long long)(mid - i + 1);\n        }\n    }\n    while (i <= mid) tmp[k++] = arr[i++];\n    while (j <= right) tmp[k++] = arr[j++];\n    for (int p = left; p <= right; p++) arr[p] = tmp[p];\n    return inv;\n}\n\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    printf(\"%lld\\n\", merge_count(0, n - 1));\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "5\n2 4 1 3 5\n",
+        "expected": "3"
+      },
+      {
+        "input": "4\n4 3 2 1\n",
+        "expected": "6"
+      },
+      {
+        "input": "4\n1 2 3 4\n",
+        "expected": "0"
+      }
+    ]
+  },
+  {
+    "title": "堆排序求前k大元素",
+    "knowledge_point": "排序",
+    "difficulty": 5,
+    "time_limit_min": 40,
+    "source_note": "教材习题改编",
+    "statement": "输入数组长度 n（1<=n<=1000）和整数 k（1<=k<=n），再输入 n 个整数。构造大顶堆，按从大到小顺序输出前 k 大元素。",
+    "reference_code": "#include <stdio.h>\n\n/* 大顶堆向下调整 */\nvoid sift_down(int arr[], int n, int idx) {\n    while (1) {\n        int largest = idx;\n        int left = 2 * idx + 1;\n        int right = 2 * idx + 2;\n        if (left < n && arr[left] > arr[largest]) largest = left;\n        if (right < n && arr[right] > arr[largest]) largest = right;\n        if (largest == idx) break;\n        int tmp = arr[idx];\n        arr[idx] = arr[largest];\n        arr[largest] = tmp;\n        idx = largest;\n    }\n}\n\nint main(void) {\n    int n, k, arr[1005];\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &arr[i]);\n    for (int i = n / 2 - 1; i >= 0; i--) sift_down(arr, n, i);\n    int heap_size = n;\n    for (int i = 0; i < k; i++) {\n        if (i > 0) putchar(' ');\n        printf(\"%d\", arr[0]);\n        arr[0] = arr[--heap_size];\n        sift_down(arr, heap_size, 0);\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+    "testcases": [
+      {
+        "input": "6 3\n3 1 5 12 2 11\n",
+        "expected": "12 11 5"
+      },
+      {
+        "input": "5 5\n4 9 1 7 2\n",
+        "expected": "9 7 4 2 1"
+      },
+      {
+        "input": "4 1\n-5 -2 -9 -3\n",
+        "expected": "-2"
+      }
+    ]
+  }
+]
