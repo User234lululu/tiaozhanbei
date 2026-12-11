@@ -216,6 +216,31 @@
     });
   });
 
+  // ---------- Mobile Sidebar Drawer Toggle ----------
+
+  function closeMobileSidebar() {
+    const sb = document.getElementById("app-sidebar");
+    const bd = document.getElementById("sidebar-backdrop");
+    if (sb) sb.classList.remove("open");
+    if (bd) bd.classList.add("hidden");
+  }
+
+  const mobileMenuBtn = document.getElementById("btn-mobile-menu");
+  const sidebarBackdrop = document.getElementById("sidebar-backdrop");
+  if (mobileMenuBtn) {
+    mobileMenuBtn.addEventListener("click", () => {
+      const sb = document.getElementById("app-sidebar");
+      const open = sb && sb.classList.toggle("open");
+      if (sidebarBackdrop) sidebarBackdrop.classList.toggle("hidden", !open);
+    });
+  }
+  if (sidebarBackdrop) {
+    sidebarBackdrop.addEventListener("click", closeMobileSidebar);
+  }
+  document.querySelectorAll("#main-nav .nav-item").forEach((el) => {
+    el.addEventListener("click", closeMobileSidebar);
+  });
+
   // ---------- Modal Helpers ----------
 
   function openModal(title, bodyHtml, footerHtml) {
@@ -512,6 +537,7 @@
     STATE.traj.compareSnapId = "";
     // Optimistically apply cached course metadata so page renders without waiting for /api/status RTT
     applyOptimisticCourseSwitch(nextCid);
+    closeMobileSidebar();
     toast(`已切换课程：${activeCourseName()}`);
     // Run status sync and active route render in parallel
     refreshStatus();
@@ -822,7 +848,9 @@
         x: n.x,
         y: n.y,
         symbol: "roundRect",
-        symbolSize: [Math.max(66, Math.min(104, n.name.length * 13 + 20)), 38],
+        symbolSize: window.innerWidth <= 640
+          ? [Math.max(54, Math.min(82, n.name.length * 10 + 14)), 32]
+          : [Math.max(66, Math.min(104, n.name.length * 13 + 20)), 38],
         meta: n,
         itemStyle: {
           color: col,
@@ -834,8 +862,8 @@
           show: true,
           formatter: `${n.name}\n${(n.mastery * 100).toFixed(0)}%`,
           color: "#FFFFFF",
-          fontSize: 11,
-          lineHeight: 14,
+          fontSize: window.innerWidth <= 640 ? 9.5 : 11,
+          lineHeight: window.innerWidth <= 640 ? 12 : 14,
           fontWeight: 600,
         },
       };
@@ -1026,7 +1054,7 @@
         <div id="dash-mini-trend" style="height:120px;width:100%;"></div>
       </div>
 
-      <div style="display:grid;grid-template-columns:60% 1fr;gap:16px;">
+      <div class="grid-dashboard-bottom">
         <div class="card">
           <div class="card-title">
             <span>规则诊断清单（R1–R10）</span>
@@ -2066,22 +2094,24 @@
           </div>
         </div>
 
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th class="sortable" data-sort="start_ts">时间${sortArrow("start_ts")}</th>
-              <th>题目</th>
-              <th>知识点</th>
-              <th>难度</th>
-              <th class="sortable" data-sort="duration_s">耗时${sortArrow("duration_s")}</th>
-              <th class="sortable" data-sort="best_pass_rate">通过率${sortArrow("best_pass_rate")}</th>
-              <th>提交次数</th>
-              <th>是否查阅</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="sortable" data-sort="start_ts">时间${sortArrow("start_ts")}</th>
+                <th>题目</th>
+                <th>知识点</th>
+                <th>难度</th>
+                <th class="sortable" data-sort="duration_s">耗时${sortArrow("duration_s")}</th>
+                <th class="sortable" data-sort="best_pass_rate">通过率${sortArrow("best_pass_rate")}</th>
+                <th>提交次数</th>
+                <th>是否查阅</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
 
         <div class="pagination">
           <span>共 ${data.total} 条记录 · 第 ${data.page} / ${data.total_pages} 页</span>
@@ -2234,6 +2264,8 @@
   // ---------- P4: Input-Output Quadrants & Marginal Benefit (§4.4 & §7.5) ----------
 
   function buildIoOption(ioData, palette, showInflection, showQuadrants, isCompactReport) {
+    const isPhone = !isCompactReport && window.innerWidth <= 640;
+    const isNarrow = isCompactReport || isPhone;
     const kpColors = palette.kp_colors;
     const byKp = {};
     (ioData.points || []).forEach((pt) => {
@@ -2244,7 +2276,7 @@
     const series = Object.keys(byKp).map((kp) => ({
       name: kp,
       type: "scatter",
-      symbolSize: isCompactReport ? 9 : 13,
+      symbolSize: isNarrow ? 9 : 13,
       itemStyle: {
         color: kpColors[kp] || "#2F3B4A",
         opacity: 0.92,
@@ -2272,16 +2304,16 @@
         label: {
           show: true,
           position: "end",
-          distance: 8,
-          formatter: `耗时中位数 ${medT} 分钟`,
+          distance: isPhone ? 6 : 8,
+          formatter: isPhone ? `中位 ${medT}分` : `耗时中位数 ${medT} 分钟`,
           color: "#2F3B4A",
-          fontSize: isCompactReport ? 10.5 : 12,
+          fontSize: isPhone ? 10 : isCompactReport ? 10.5 : 12,
           fontWeight: 600,
           backgroundColor: "#F1F4F8",
           borderColor: "#CBD4DF",
           borderWidth: 1,
           borderRadius: 4,
-          padding: [3, 8],
+          padding: isPhone ? [2, 5] : [3, 8],
         },
       },
       {
@@ -2345,10 +2377,10 @@
       });
 
       // Deterministic pixel-space collision solver so inflection labels NEVER overlap
-      const estPlotW = isCompactReport ? 620 : 1050;
-      const estPlotH = isCompactReport ? 220 : 500;
-      const boxW = isCompactReport ? 118 : 138;
-      const minGapY = isCompactReport ? 24 : 34;
+      const estPlotW = isCompactReport ? 620 : isNarrow ? 300 : 1050;
+      const estPlotH = isCompactReport ? 220 : isNarrow ? 260 : 500;
+      const boxW = isCompactReport ? 118 : isNarrow ? 96 : 138;
+      const minGapY = isCompactReport ? 24 : isNarrow ? 24 : 34;
 
       const placed = inflectionMarkers
         .map((item, origIdx) => {
@@ -2449,17 +2481,17 @@
     });
 
     const qc = ioData.quadrant_counts || { 高效区: 0, 深耕区: 0, 卡点区: 0, 敷衍区: 0 };
-    const qFont = isCompactReport ? 10.5 : 12.5;
-    const qLineH = isCompactReport ? 15 : 18;
+    const qFont = isNarrow ? 10 : 12.5;
+    const qLineH = isNarrow ? 14 : 18;
     const graphics = showQuadrants
       ? [
           {
             type: "text",
-            left: isCompactReport ? 58 : 78,
-            top: isCompactReport ? 46 : 62,
+            left: isPhone ? 46 : isCompactReport ? 58 : 78,
+            top: isPhone ? 46 : isCompactReport ? 46 : 62,
             z: 2,
             style: {
-              text: `高效区（${qc["高效区"]}）\n已掌握，可提速或跳过`,
+              text: isPhone ? `高效区（${qc["高效区"]}）` : `高效区（${qc["高效区"]}）\n已掌握，可提速或跳过`,
               fill: "#2E7D4F",
               fontWeight: 600,
               fontSize: qFont,
@@ -2468,16 +2500,16 @@
               borderColor: "#D6E8DD",
               borderWidth: 1,
               borderRadius: 4,
-              padding: [5, 9],
+              padding: isPhone ? [3, 6] : [5, 9],
             },
           },
           {
             type: "text",
-            right: isCompactReport ? 28 : 44,
-            top: isCompactReport ? 46 : 62,
+            right: isPhone ? 16 : isCompactReport ? 28 : 44,
+            top: isPhone ? 46 : isCompactReport ? 46 : 62,
             z: 2,
             style: {
-              text: `深耕区（${qc["深耕区"]}）\n难题做对了，投入值得`,
+              text: isPhone ? `深耕区（${qc["深耕区"]}）` : `深耕区（${qc["深耕区"]}）\n难题做对了，投入值得`,
               fill: "#2F3B4A",
               fontWeight: 600,
               fontSize: qFont,
@@ -2487,16 +2519,16 @@
               borderColor: "#DCE3EB",
               borderWidth: 1,
               borderRadius: 4,
-              padding: [5, 9],
+              padding: isPhone ? [3, 6] : [5, 9],
             },
           },
           {
             type: "text",
-            left: isCompactReport ? 58 : 78,
-            bottom: isCompactReport ? 52 : 68,
+            left: isPhone ? 46 : isCompactReport ? 58 : 78,
+            bottom: isPhone ? 46 : isCompactReport ? 52 : 68,
             z: 2,
             style: {
-              text: `敷衍区（${qc["敷衍区"]}）\n动手过快且未通过`,
+              text: isPhone ? `敷衍区（${qc["敷衍区"]}）` : `敷衍区（${qc["敷衍区"]}）\n动手过快且未通过`,
               fill: "#5E6E7F",
               fontWeight: 600,
               fontSize: qFont,
@@ -2505,16 +2537,16 @@
               borderColor: "#E3E7EC",
               borderWidth: 1,
               borderRadius: 4,
-              padding: [5, 9],
+              padding: isPhone ? [3, 6] : [5, 9],
             },
           },
           {
             type: "text",
-            right: isCompactReport ? 28 : 44,
-            bottom: isCompactReport ? 52 : 68,
+            right: isPhone ? 16 : isCompactReport ? 28 : 44,
+            bottom: isPhone ? 46 : isCompactReport ? 52 : 68,
             z: 2,
             style: {
-              text: `卡点区（${qc["卡点区"]}）\n投入大收效小，需换方法`,
+              text: isPhone ? `卡点区（${qc["卡点区"]}）` : `卡点区（${qc["卡点区"]}）\n投入大收效小，需换方法`,
               fill: "#B4232A",
               fontWeight: 600,
               fontSize: qFont,
@@ -2524,7 +2556,7 @@
               borderColor: "#EBC5C8",
               borderWidth: 1,
               borderRadius: 4,
-              padding: [5, 9],
+              padding: isPhone ? [3, 6] : [5, 9],
             },
           },
         ]
@@ -2560,10 +2592,10 @@
           }
         : { show: false },
       grid: {
-        left: isCompactReport ? 52 : 66,
-        right: isCompactReport ? 24 : 36,
-        top: isCompactReport ? 42 : 52,
-        bottom: isCompactReport ? 44 : 56,
+        left: isPhone ? 40 : isCompactReport ? 52 : 66,
+        right: isPhone ? 14 : isCompactReport ? 24 : 36,
+        top: isPhone ? 42 : isCompactReport ? 42 : 52,
+        bottom: isPhone ? 44 : isCompactReport ? 44 : 56,
       },
       xAxis: {
         name: "单次作答耗时（分钟）",
@@ -2577,9 +2609,9 @@
         splitLine: { lineStyle: { color: "#EEF2F6" } },
       },
       yAxis: {
-        name: "通过率（0–1）",
-        nameGap: 14,
-        nameTextStyle: { color: "#2F3B4A", fontSize: isCompactReport ? 11.5 : 13, fontWeight: 600 },
+        name: isPhone ? "通过率" : "通过率（0–1）",
+        nameGap: isPhone ? 12 : 14,
+        nameTextStyle: { color: "#2F3B4A", fontSize: isPhone ? 10.5 : isCompactReport ? 11.5 : 13, fontWeight: 600 },
         type: "value",
         min: 0,
         max: 1.06,
@@ -2713,12 +2745,14 @@
           <span>时间黑洞清单（Top 5）</span>
           <span class="card-sub">筛选条件：耗时 &gt; 同知识点中位数 × 2 且 通过率 &lt; 50%</span>
         </div>
-        <table class="data-table">
-          <thead>
-            <tr><th>题目</th><th>知识点</th><th>耗时</th><th>通过率</th><th>归因（含前置依赖链）</th><th>溯源</th></tr>
-          </thead>
-          <tbody id="io-bh-tbody"></tbody>
-        </table>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>题目</th><th>知识点</th><th>耗时</th><th>通过率</th><th>归因（含前置依赖链）</th><th>溯源</th></tr>
+            </thead>
+            <tbody id="io-bh-tbody"></tbody>
+          </table>
+        </div>
       </div>
     `;
 
@@ -3195,12 +3229,14 @@
           <span>匿名学生学情预警清单</span>
           <span class="card-sub">按卡点占比降序排列，便于助教定向辅导</span>
         </div>
-        <table class="data-table">
-          <thead>
-            <tr><th>匿名编号</th><th>有效作答</th><th>平均耗时</th><th>平均通过率</th><th>卡点区占比</th><th>最高频错因</th><th>建议状态</th></tr>
-          </thead>
-          <tbody>${stuRows}</tbody>
-        </table>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>匿名编号</th><th>有效作答</th><th>平均耗时</th><th>平均通过率</th><th>卡点区占比</th><th>最高频错因</th><th>建议状态</th></tr>
+            </thead>
+            <tbody>${stuRows}</tbody>
+          </table>
+        </div>
       </div>
     `;
 
@@ -4008,12 +4044,14 @@
           <button id="qb-add" class="btn btn-primary btn-sm">新增题目</button>
         </div>
 
-        <table class="data-table">
-          <thead>
-            <tr><th>ID</th><th>题目名称</th><th>知识点</th><th>难度</th><th>时限</th><th>用例数</th><th>来源</th><th>操作</th></tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>ID</th><th>题目名称</th><th>知识点</th><th>难度</th><th>时限</th><th>用例数</th><th>来源</th><th>操作</th></tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
       </div>
     `;
 

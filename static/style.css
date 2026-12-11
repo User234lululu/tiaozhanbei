@@ -513,6 +513,40 @@ input:focus, select:focus, textarea:focus {
   margin-bottom: 16px;
 }
 
+.grid-dashboard-bottom {
+  display: grid;
+  grid-template-columns: 60% 1fr;
+  gap: 16px;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobile-menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius);
+  border: 1px solid var(--divider);
+  background: #FFFFFF;
+  color: var(--primary);
+  font-size: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(18, 25, 34, 0.45);
+  z-index: 25;
+}
+
 .kpi-stack {
   display: flex;
   flex-direction: column;
@@ -1288,4 +1322,169 @@ input:focus, select:focus, textarea:focus {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ---------- Mobile & Tablet Responsive Layout (<=960px / <=640px) ---------- */
+@media (max-width: 960px) {
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+
+  .sidebar {
+    width: 240px;
+    z-index: 30;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: 2px 0 16px rgba(18, 25, 34, 0.25);
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+  }
+
+  .main-area {
+    margin-left: 0;
+  }
+
+  .topbar {
+    height: auto;
+    min-height: 52px;
+    padding: 10px 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .topbar-left {
+    align-items: center;
+    gap: 10px;
+  }
+
+  .page-subtitle {
+    display: none;
+  }
+
+  .topbar-right {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .content-wrap {
+    padding: 12px 12px 28px;
+  }
+
+  .grid-dashboard-top,
+  .grid-2col-equal,
+  .grid-dashboard-bottom,
+  .practice-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .practice-pane {
+    min-height: auto;
+  }
+
+  .editor-shell {
+    min-height: 320px;
+  }
+
+  .teacher-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .report-layout {
+    flex-direction: column;
+  }
+
+  .report-toc {
+    display: none;
+  }
+
+  .a4-paper {
+    width: 100%;
+    padding: 20px 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .page-title {
+    font-size: 16px;
+  }
+
+  .topbar-right .btn {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  .sample-badge {
+    font-size: 11px;
+    padding: 2px 7px;
+  }
+
+  .card {
+    padding: 12px 12px;
+  }
+
+  .card-title {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .kpi-num {
+    font-size: 22px;
+  }
+
+  .radar-wrap {
+    height: 300px;
+  }
+
+  .io-chart-container {
+    height: 390px;
+  }
+
+  .marginal-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .practice-header {
+    gap: 8px;
+  }
+
+  .practice-meta select {
+    width: 100%;
+    max-width: 100% !important;
+  }
+
+  .form-row-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .drawer-panel {
+    width: 100vw;
+    max-width: 100vw;
+  }
+
+  .modal-box {
+    width: 100%;
+    max-height: 92vh;
+  }
+
+  .data-table {
+    min-width: 620px;
+  }
+
+  .report-section .data-table {
+    min-width: 0;
+    font-size: 11.5px;
+  }
+
+  .report-section .data-table th,
+  .report-section .data-table td {
+    padding: 6px 6px;
+  }
+
+  .editor-statusbar {
+    font-size: 11px;
+    gap: 4px;
+  }
 }

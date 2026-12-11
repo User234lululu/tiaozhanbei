@@ -4,14 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>码迹 CodeTrail · 编程能力成长画像与投入产出分析</title>
-  <link rel="stylesheet" href="/static/style.css?v=12" />
-  <link rel="stylesheet" href="/static/print.css?v=12" media="print" />
+  <link rel="stylesheet" href="/static/style.css?v=13" />
+  <link rel="stylesheet" href="/static/print.css?v=13" media="print" />
   <script src="/static/echarts.min.js"></script>
 </head>
 <body>
   <div class="app-shell">
-    <!-- Fixed Left Sidebar (§7.1, 200px, #1F2731) -->
-    <aside class="sidebar no-print">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden no-print"></div>
+
+    <!-- Fixed Left Sidebar (§7.1, 200px, #1F2731; drawer on <=960px) -->
+    <aside class="sidebar no-print" id="app-sidebar">
       <div class="brand">
         <div class="brand-name">码迹 CodeTrail</div>
         <div class="brand-sub">多课程编程学习过程画像</div>
@@ -40,6 +43,7 @@
     <div class="main-area">
       <header class="topbar no-print">
         <div class="topbar-left">
+          <button id="btn-mobile-menu" class="mobile-menu-btn" aria-label="打开导航菜单" type="button">☰</button>
           <h1 id="page-title" class="page-title">仪表盘</h1>
           <span id="page-subtitle" class="page-subtitle"></span>
         </div>
@@ -87,6 +91,6 @@
   <!-- Toast Container -->
   <div id="toast-root" class="toast-root no-print"></div>
 
-  <script src="/static/app.js?v=12"></script>
+  <script src="/static/app.js?v=13"></script>
 </body>
 </html>
