@@ -1169,6 +1169,76 @@
     }
   }
 
+  function buildStarterTemplate(q) {
+    const title = (q && q.title) || "编程练习";
+    const kp = (q && q.knowledge_point) || "";
+
+    if (kp === "链表") {
+      return (
+        `#include <stdio.h>\n#include <stdlib.h>\n\n` +
+        `/* ${title}（${kp}）\n * 思路注释：1. 读入建表  2. 指针调整步骤  3. 释放内存与边界\n */\n` +
+        `typedef struct Node {\n    int data;\n    struct Node *next;\n} Node;\n\n` +
+        `int main(void) {\n    /* TODO: 建表并实现核心链表操作 */\n    \n    return 0;\n}\n`
+      );
+    }
+    if (kp === "树") {
+      return (
+        `#include <stdio.h>\n#include <stdlib.h>\n\n` +
+        `/* ${title}（${kp}）\n * 思路注释：1. 建树/输入解析  2. 递归或队列遍历  3. 输出结果\n */\n` +
+        `typedef struct TreeNode {\n    char val;\n    struct TreeNode *left;\n    struct TreeNode *right;\n} TreeNode;\n\n` +
+        `int main(void) {\n    /* TODO: 实现二叉树构建与核心遍历逻辑 */\n    \n    return 0;\n}\n`
+      );
+    }
+    if (kp === "串" || kp === "字符串") {
+      return (
+        `#include <stdio.h>\n#include <string.h>\n\n` +
+        `/* ${title}（${kp}）\n * 思路注释：1. 读入字符串  2. 字符遍历/匹配逻辑  3. 输出结果\n */\n` +
+        `int main(void) {\n    char s[256];\n    /* TODO: 读入并处理字符串 */\n    \n    return 0;\n}\n`
+      );
+    }
+    if (kp === "动态内存") {
+      return (
+        `#include <stdio.h>\n#include <stdlib.h>\n\n` +
+        `/* ${title}（${kp}）\n * 思路注释：1. malloc/realloc 分配  2. 数据处理  3. 结束前 free 释放\n */\n` +
+        `int main(void) {\n    /* TODO: 动态分配内存并完成题目要求 */\n    \n    return 0;\n}\n`
+      );
+    }
+    if (kp === "结构体") {
+      return (
+        `#include <stdio.h>\n#include <string.h>\n\n` +
+        `/* ${title}（${kp}）\n * 思路注释：1. 定义结构体字段  2. 读入数据  3. 排序或运算输出\n */\n` +
+        `typedef struct {\n    /* TODO: 补充结构体字段 */\n    int value;\n} Item;\n\n` +
+        `int main(void) {\n    /* TODO: 实现结构体读写与核心处理 */\n    \n    return 0;\n}\n`
+      );
+    }
+    if (kp === "图" || kp === "图论搜索") {
+      return (
+        `#include <stdio.h>\n\n` +
+        `/* ${title}（${kp}）\n * 思路注释：1. 邻接矩阵/网格建图  2. DFS/BFS 或最短路  3. 输出结果\n */\n` +
+        `int main(void) {\n    /* TODO: 读入顶点数/边数并实现图算法 */\n    \n    return 0;\n}\n`
+      );
+    }
+    if (kp === "栈与队列") {
+      return (
+        `#include <stdio.h>\n#include <string.h>\n\n` +
+        `/* ${title}（${kp}）\n * 思路注释：1. 数组模拟栈/队列指针  2. 进出操作与判空判满  3. 输出结果\n */\n` +
+        `int main(void) {\n    /* TODO: 实现栈或队列核心逻辑 */\n    \n    return 0;\n}\n`
+      );
+    }
+    if (kp === "线性DP" || kp === "背包与区间DP") {
+      return (
+        `#include <stdio.h>\n\n` +
+        `/* ${title}（${kp}）\n * 思路注释：1. 状态定义 dp[...]  2. 状态转移方程  3. 初始条件与遍历顺序\n */\n` +
+        `int main(void) {\n    /* TODO: 初始化 DP 状态并递推求解 */\n    \n    return 0;\n}\n`
+      );
+    }
+    return (
+      `#include <stdio.h>\n\n` +
+      `/* ${title}${kp ? "（" + kp + "）" : ""}\n * 思路注释：1. 输入格式  2. 核心处理步骤  3. 边界情况\n */\n` +
+      `int main(void) {\n    /* TODO: 在此编写核心逻辑 */\n    \n    return 0;\n}\n`
+    );
+  }
+
   function resetPracticeSession(keepCode) {
     stopPracticeTimer();
     STATE.practice.phase = "idle";
@@ -1180,8 +1250,62 @@
     STATE.practice.lastResult = null;
     STATE.practice.consulted = false;
     if (!keepCode) {
-      STATE.practice.code = `#include <stdio.h>\n\nint main(void) {\n    \n    return 0;\n}\n`;
+      const q = STATE.practice.questions.find((x) => x.id === STATE.practice.selectedQid);
+      STATE.practice.code = buildStarterTemplate(q);
     }
+  }
+
+  function computeLiveCodeStats(text) {
+    const lines = (text || "").replace(/\r\n/g, "\n").split("\n");
+    let eff = 0;
+    let cmt = 0;
+    let inBlock = false;
+    for (const raw of lines) {
+      const s = raw.trim();
+      if (!s) continue;
+      let hasCmt = false;
+      let hasCode = false;
+      let i = 0;
+      while (i < s.length) {
+        if (inBlock) {
+          hasCmt = true;
+          const end = s.indexOf("*/", i);
+          if (end === -1) i = s.length;
+          else { inBlock = false; i = end + 2; }
+        } else if (s.startsWith("//", i)) {
+          hasCmt = true;
+          i = s.length;
+        } else if (s.startsWith("/*", i)) {
+          hasCmt = true;
+          inBlock = true;
+          i += 2;
+        } else {
+          if (!/\s/.test(s[i])) hasCode = true;
+          i++;
+        }
+      }
+      if (hasCmt) cmt++;
+      if (hasCode) eff++;
+    }
+    return { lines: eff, commentLines: cmt, ratio: eff > 0 ? cmt / eff : 0 };
+  }
+
+  function updateEditorStatusBar(textarea, statusEl) {
+    if (!textarea || !statusEl) return;
+    const pos = textarea.selectionStart || 0;
+    const before = (textarea.value || "").slice(0, pos);
+    const parts = before.split("\n");
+    const lineNo = parts.length;
+    const colNo = parts[parts.length - 1].length + 1;
+    const st = computeLiveCodeStats(textarea.value || "");
+    const pct = (st.ratio * 100).toFixed(1) + "%";
+    let crBadge = `<span style="color:var(--success);">注释率 ${pct}</span>`;
+    if (st.lines >= 8 && st.ratio < 0.05) {
+      crBadge = `<span style="color:var(--sample);font-weight:600;">注释率 ${pct}（低于 5%，建议补充注释）</span>`;
+    }
+    statusEl.innerHTML =
+      `<span>行 ${lineNo}，列 ${colNo}</span>` +
+      `<span>有效代码 ${st.lines} 行 · 注释 ${st.commentLines} 行 · ${crBadge}</span>`;
   }
 
   function updateEditorGutter(textarea, gutter) {
@@ -1361,11 +1485,15 @@
         <div class="card practice-pane" style="padding:12px;">
           <div class="card-title" style="margin-bottom:8px;">
             <span>C11 代码编辑区</span>
-            <span class="card-sub">${
-              pr.viewingVersionSeq
-                ? `正在只读预览第 #${pr.viewingVersionSeq} 次提交`
-                : "Tab 缩进 4 空格 · Ctrl+Enter 提交"
-            }</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="card-sub">${
+                pr.viewingVersionSeq
+                  ? `只读预览第 #${pr.viewingVersionSeq} 次提交`
+                  : "Tab 缩进 · Enter 自动对齐 · Ctrl+Enter 提交"
+              }</span>
+              <button type="button" id="p2-btn-reset-tpl" class="btn btn-text btn-sm" title="恢复当前题目的初始代码骨架">重置骨架</button>
+              <button type="button" id="p2-btn-ref-code" class="btn btn-outline btn-sm" title="查看参考代码将自动勾选「查阅资料」">查看参考代码</button>
+            </div>
           </div>
           ${
             pr.versions.length
@@ -1386,7 +1514,7 @@
                 </div>`
               : ""
           }
-          <div class="editor-shell">
+          <div class="editor-shell has-status">
             <div id="p2-gutter" class="editor-gutter">1</div>
             <textarea id="p2-editor" class="editor-textarea" spellcheck="false" ${
               pr.viewingVersionSeq != null ? "readonly" : ""
@@ -1396,6 +1524,7 @@
                 : pr.code
             )}</textarea>
           </div>
+          <div id="p2-editor-status" class="editor-statusbar"></div>
         </div>
 
         <!-- Right 25%: Actions & Compile Status -->
@@ -1458,26 +1587,35 @@
 
     const editor = document.getElementById("p2-editor");
     const gutter = document.getElementById("p2-gutter");
+    const statusEl = document.getElementById("p2-editor-status");
     updateEditorGutter(editor, gutter);
+    updateEditorStatusBar(editor, statusEl);
 
     editor.addEventListener("input", () => {
+      const selStart = editor.selectionStart;
+      const selEnd = editor.selectionEnd;
       pr.code = editor.value;
       updateEditorGutter(editor, gutter);
+      updateEditorStatusBar(editor, statusEl);
       if (pr.phase === "idle") {
         startPracticeTimer();
         drawPracticeUI();
-        // Restore focus to editor end
+        // Preserve exact cursor position instead of jumping to end
         const ed2 = document.getElementById("p2-editor");
         if (ed2) {
           ed2.focus();
-          ed2.setSelectionRange(ed2.value.length, ed2.value.length);
+          ed2.setSelectionRange(selStart, selEnd);
+          updateEditorStatusBar(ed2, document.getElementById("p2-editor-status"));
         }
       }
     });
+    editor.addEventListener("keyup", () => updateEditorStatusBar(editor, statusEl));
+    editor.addEventListener("click", () => updateEditorStatusBar(editor, statusEl));
     editor.addEventListener("scroll", () => {
       gutter.scrollTop = editor.scrollTop;
     });
     editor.addEventListener("keydown", (e) => {
+      if (pr.viewingVersionSeq != null) return;
       if (e.key === "Tab") {
         e.preventDefault();
         const start = editor.selectionStart;
@@ -1486,11 +1624,65 @@
         editor.selectionStart = editor.selectionEnd = start + 4;
         pr.code = editor.value;
         updateEditorGutter(editor, gutter);
+        updateEditorStatusBar(editor, statusEl);
       } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         if (pr.phase === "idle") startPracticeTimer();
         if (pr.phase !== "compiling") handlePracticeSubmit();
+      } else if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
+        // Smart auto-indent preserving leading spaces (+4 after '{')
+        e.preventDefault();
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        const before = editor.value.slice(0, start);
+        const lineStart = before.lastIndexOf("\n") + 1;
+        const currLine = before.slice(lineStart);
+        const indentMatch = currLine.match(/^(\s*)/);
+        let indent = indentMatch ? indentMatch[1] : "";
+        if (currLine.trimEnd().endsWith("{")) indent += "    ";
+        const insert = "\n" + indent;
+        editor.value = before + insert + editor.value.slice(end);
+        editor.selectionStart = editor.selectionEnd = start + insert.length;
+        pr.code = editor.value;
+        updateEditorGutter(editor, gutter);
+        updateEditorStatusBar(editor, statusEl);
       }
+    });
+
+    document.getElementById("p2-btn-reset-tpl").addEventListener("click", () => {
+      if (!confirm("确认将编辑区恢复为本题的初始 C11 代码骨架？")) return;
+      pr.viewingVersionSeq = null;
+      pr.code = buildStarterTemplate(q);
+      drawPracticeUI();
+      toast("已恢复本题初始代码骨架");
+    });
+
+    document.getElementById("p2-btn-ref-code").addEventListener("click", () => {
+      const refCode = (q.reference_code || "").trim();
+      if (!refCode) {
+        toast("该题目暂未录入参考代码");
+        return;
+      }
+      // Viewing reference code automatically marks 'consulted = true' for honest process tracking
+      if (!pr.consulted) {
+        pr.consulted = true;
+        const consEl = document.getElementById("p2-consulted");
+        if (consEl) consEl.checked = true;
+        toast("已自动勾选「本次查阅了资料」");
+      }
+      const lines = refCode.replace(/\r\n/g, "\n").split("\n");
+      const codeHtml = `<div class="diff-box" style="max-height:420px;">${lines
+        .map(
+          (ln, i) =>
+            `<div class="diff-line ctx"><span class="diff-ln">${i + 1}</span><span class="diff-sign"> </span><span>${esc(ln)}</span></div>`
+        )
+        .join("")}</div>`;
+      openModal(
+        `参考实现对照 · ${q.title}`,
+        `<div class="muted-text" style="margin-bottom:10px;">仅用于卡壳对照学习；本次作答已自动标记为「查阅了资料（主观自报/参考对照）」。</div>${codeHtml}`,
+        `<button class="btn btn-primary" id="ref-close">关闭对照</button>`
+      );
+      document.getElementById("ref-close").onclick = closeModal;
     });
 
     const startBtn = document.getElementById("p2-btn-start");
