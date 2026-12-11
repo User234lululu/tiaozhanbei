@@ -21,9 +21,15 @@ if ! id -u "${APP_USER}" >/dev/null 2>&1; then
 fi
 
 echo "[3/6] 拉取或更新项目源码到 ${APP_DIR}..."
+git config --global --add safe.directory "${APP_DIR}" || true
 if [ -d "${APP_DIR}/.git" ]; then
-  git -C "${APP_DIR}" fetch --all || true
-  git -C "${APP_DIR}" reset --hard origin/main
+  if git -C "${APP_DIR}" fetch --depth 1 "${REPO_URL}" main; then
+    git -C "${APP_DIR}" reset --hard FETCH_HEAD
+  else
+    echo "GitHub 直连失败，自动切换镜像源拉取更新..."
+    git -C "${APP_DIR}" fetch --depth 1 "${MIRROR_URL}" main
+    git -C "${APP_DIR}" reset --hard FETCH_HEAD
+  fi
 else
   rm -rf "${APP_DIR}"
   if ! git clone --depth 1 "${REPO_URL}" "${APP_DIR}"; then
