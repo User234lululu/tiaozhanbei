@@ -24,10 +24,19 @@ TEACHING_ADVICE_BY_ERROR: Dict[str, str] = {
 }
 
 
-def aggregate_class_bundles(bundles: List[Dict[str, Any]], is_sample: bool = False) -> Dict[str, Any]:
+def aggregate_class_bundles(
+    bundles: List[Dict[str, Any]],
+    is_sample: bool = False,
+    course_ctx: Dict[str, Any] = None,
+) -> Dict[str, Any]:
     """Aggregate multiple anonymous student JSON exports without touching local DB."""
     if not bundles:
         raise ValueError("请至少提供 1 份学生导出的 JSON 数据")
+
+    allowed_kps = (
+        course_ctx["knowledge_points"] if course_ctx else SUPPORTED_KNOWLEDGE_POINTS
+    )
+    allowed_kp_set = set(allowed_kps)
 
     all_points: List[Dict[str, Any]] = []
     student_summaries: List[Dict[str, Any]] = []
@@ -47,9 +56,11 @@ def aggregate_class_bundles(bundles: List[Dict[str, Any]], is_sample: bool = Fal
         for s in sess_list:
             if not isinstance(s, dict):
                 continue
-            kp = str(s.get("knowledge_point") or "顺序表")
-            if kp not in SUPPORTED_KNOWLEDGE_POINTS:
-                continue
+            kp = str(s.get("knowledge_point") or allowed_kps[0])
+            if kp not in allowed_kp_set:
+                # Accept custom/cross-course KPs dynamically if uploaded
+                allowed_kp_set.add(kp)
+                allowed_kps = list(allowed_kps) + [kp]
             dur_s = int(s.get("duration_s") or 0)
             if dur_s <= 0:
                 continue
@@ -138,7 +149,7 @@ def aggregate_class_bundles(bundles: List[Dict[str, Any]], is_sample: bool = Fal
 
     # Class KP bottleneck ranking
     kp_ranking: List[Dict[str, Any]] = []
-    for kp in SUPPORTED_KNOWLEDGE_POINTS:
+    for kp in allowed_kps:
         pts = kp_points.get(kp, [])
         if not pts:
             continue
@@ -192,9 +203,12 @@ def aggregate_class_bundles(bundles: List[Dict[str, Any]], is_sample: bool = Fal
     }
 
 
-def generate_sample_class_bundles() -> Dict[str, Any]:
-    """Generate 12 deterministic anonymous students (S01–S12) across 4 learner archetypes."""
-    rng = random.Random(SAMPLE_SEED + 110)
+def generate_sample_class_bundles(course_ctx: Dict[str, Any] = None) -> Dict[str, Any]:
+    """Generate 12 deterministic anonymous students (S01–S12) for active course."""
+    kps = (course_ctx["knowledge_points"] if course_ctx else SUPPORTED_KNOWLEDGE_POINTS)[:8]
+    ptr_kps = set(course_ctx.get("pointer_kps") or []) if course_ctx else POINTER_KNOWLEDGE_POINTS
+    cid = course_ctx["id"] if course_ctx else "data_structures"
+    rng = random.Random(SAMPLE_SEED + 110 + sum(ord(ch) for ch in cid))
     archetypes = [
         ("高效稳定型", 0.90, 16.0, 1),
         ("高效稳定型", 0.88, 18.0, 1),
@@ -213,10 +227,9 @@ def generate_sample_class_bundles() -> Dict[str, Any]:
     bundles: List[Dict[str, Any]] = []
     for idx, (arch, base_p, base_t, base_sub) in enumerate(archetypes, start=1):
         sessions = []
-        for kp in SUPPORTED_KNOWLEDGE_POINTS:
+        for kp in kps:
             for k_i in range(2):
-                # Pointer KPs (链表/树/图) are notably harder for the class
-                is_ptr = kp in POINTER_KNOWLEDGE_POINTS
+                is_ptr = kp in ptr_kps
                 p_adj = base_p - (0.14 if is_ptr and arch == "指针卡点型" else (0.05 if is_ptr else 0.0))
                 t_adj = base_t * (1.28 if is_ptr and arch == "指针卡点型" else (1.12 if is_ptr else 0.95))
 
@@ -258,4 +271,4 @@ def generate_sample_class_bundles() -> Dict[str, Any]:
                 )
         bundles.append({"student_label": f"匿名学生 S{idx:02d}", "sessions": sessions})
 
-    return aggregate_class_bundles(bundles, is_sample=True)
+    return aggregate_class_bundles(bundles, is_sample=True, course_ctx=course_ctx)

@@ -9,6 +9,25 @@ DATA_DIR = BASE_DIR / "data"
 SEED_DIR = BASE_DIR / "seed"
 DB_PATH = DATA_DIR / "codetrail.db"
 SEED_QUESTIONS_PATH = SEED_DIR / "questions.json"
+SEED_EXTRA_COURSES_PATH = SEED_DIR / "courses_extra.json"
+DEFAULT_COURSE_ID = "data_structures"
+ALL_COURSES_ID = "all"
+
+# Low-saturation palette pool for arbitrary custom courses
+KP_COLOR_POOL = [
+    "#3B4C60",
+    "#5A6E85",
+    "#7A8FA5",
+    "#94A9BC",
+    "#6F8B7A",
+    "#8C9E6F",
+    "#A5766B",
+    "#8A7A96",
+    "#5D737E",
+    "#7D8E68",
+    "#9A7568",
+    "#7A6F8E",
+]
 
 # Safety switch for public demo sharing: disables remote gcc execution & destructive deletes
 PUBLIC_DEMO_MODE = os.environ.get("CODETRAIL_PUBLIC_DEMO", "0").strip() in ("1", "true", "True", "yes")

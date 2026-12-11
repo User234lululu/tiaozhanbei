@@ -7,11 +7,14 @@ from typing import Any, Dict, List, Optional
 
 from app.analysis import analyze_code
 from app.config import (
+    ALL_COURSES_ID,
+    DEFAULT_COURSE_ID,
     POINTER_KNOWLEDGE_POINTS,
     RULE_SEVERITY_ORDER,
     RULE_THRESHOLDS,
     SUPPORTED_KNOWLEDGE_POINTS,
 )
+from app.courses import get_course_context
 from app.metrics import compute_io_analysis, compute_trajectory, now_iso
 
 RULE_META: Dict[str, Dict[str, str]] = {
@@ -90,8 +93,12 @@ def evaluate_rules(
     io_data: Optional[Dict[str, Any]] = None,
     trajectory_data: Optional[Dict[str, Any]] = None,
     persist: bool = False,
+    course_ctx: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
-    """Evaluate all 10 diagnostic rules (R1–R10) and sort by severity (§4.6.1)."""
+    """Evaluate all 10 diagnostic rules (R1–R10) for active course context (§4.6.1 + v1.2)."""
+    ctx = course_ctx or get_course_context(conn, DEFAULT_COURSE_ID)
+    active_kps = ctx["knowledge_points"]
+    pointer_kps = set(ctx.get("pointer_kps") or POINTER_KNOWLEDGE_POINTS)
     if io_data is None:
         io_data = compute_io_analysis(sessions)
     if trajectory_data is None:
@@ -144,18 +151,19 @@ def evaluate_rules(
                 [e["session_id"] for e in syntax_errs],
             )
 
-    # R2: type mismatch ratio > 0.3 and concentrated in pointer KPs
+    # R2: type mismatch ratio > 0.3 and concentrated in pointer/complex KPs
     if total_err > 0:
         tm_errs = [e for e in errors if e["label"] == "类型不匹配"]
         tm_ratio = len(tm_errs) / total_err
         if tm_ratio > RULE_THRESHOLDS["R2"] and tm_errs:
-            ptr_tm = [e for e in tm_errs if e["kp"] in POINTER_KNOWLEDGE_POINTS]
+            ptr_tm = [e for e in tm_errs if e["kp"] in pointer_kps]
             ptr_share = len(ptr_tm) / len(tm_errs)
             if ptr_share >= RULE_THRESHOLDS["R2_POINTER_SHARE"]:
+                ptr_names = "/".join(sorted(pointer_kps))
                 _add_hit(
                     "R2",
                     tm_ratio,
-                    f"类型不匹配占比 {tm_ratio*100:.1f}%，其中 {ptr_share*100:.0f}% 集中在指针相关知识点（链表/树/图）",
+                    f"类型不匹配占比 {tm_ratio*100:.1f}%，其中 {ptr_share*100:.0f}% 集中在重点关联知识点（{ptr_names}）",
                     [e["session_id"] for e in ptr_tm],
                 )
 
@@ -288,13 +296,22 @@ def evaluate_rules(
             extra_notes=unstable_kps,
         )
 
-    # R10: KP exists in question bank with >0 questions, but 0 sessions
-    q_kps = {
-        r["knowledge_point"]
-        for r in conn.execute("SELECT DISTINCT knowledge_point FROM question").fetchall()
-    }
+    # R10: KP exists in active course question bank with >0 questions, but 0 sessions
+    if ctx["id"] == ALL_COURSES_ID:
+        q_kps = {
+            r["knowledge_point"]
+            for r in conn.execute("SELECT DISTINCT knowledge_point FROM question").fetchall()
+        }
+    else:
+        q_kps = {
+            r["knowledge_point"]
+            for r in conn.execute(
+                "SELECT DISTINCT knowledge_point FROM question WHERE COALESCE(course_id, 'data_structures') = ?",
+                (ctx["id"],),
+            ).fetchall()
+        }
     practiced_kps = {s["knowledge_point"] for s in sessions}
-    missing_kps = [kp for kp in SUPPORTED_KNOWLEDGE_POINTS if kp in q_kps and kp not in practiced_kps]
+    missing_kps = [kp for kp in active_kps if kp in q_kps and kp not in practiced_kps]
     if missing_kps:
         _add_hit(
             "R10",

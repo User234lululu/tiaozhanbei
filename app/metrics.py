@@ -9,8 +9,10 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.analysis import analyze_code
 from app.config import (
+    ALL_COURSES_ID,
     BLACKHOLE_PASS_MAX,
     BLACKHOLE_TIME_RATIO,
+    DEFAULT_COURSE_ID,
     ERROR_LABELS,
     KP_PREREQUISITES,
     MARGINAL_THRESHOLD,
@@ -20,6 +22,7 @@ from app.config import (
     RADAR_AXES,
     SUPPORTED_KNOWLEDGE_POINTS,
 )
+from app.courses import get_course_context
 
 TZ_CN = timezone(timedelta(hours=8))
 
@@ -52,16 +55,27 @@ def _pop_std(values: List[float]) -> float:
     return math.sqrt(var)
 
 
-def load_enriched_sessions(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
-    """Load non-abandoned sessions joined with question info and code_versions."""
+def load_enriched_sessions(
+    conn: sqlite3.Connection,
+    course_id: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Load non-abandoned sessions joined with question info and code_versions, optionally filtered by course."""
+    params: List[Any] = []
+    course_clause = ""
+    if course_id and course_id != ALL_COURSES_ID:
+        course_clause = "AND COALESCE(q.course_id, 'data_structures') = ?"
+        params.append(course_id)
+
     rows = conn.execute(
-        """
-        SELECT s.*, q.title AS question_title, q.knowledge_point, q.difficulty, q.time_limit_min
+        f"""
+        SELECT s.*, q.title AS question_title, q.knowledge_point, q.difficulty, q.time_limit_min,
+               COALESCE(q.course_id, 'data_structures') AS course_id
         FROM session s
         LEFT JOIN question q ON q.id = s.question_id
-        WHERE COALESCE(s.abandoned, 0) = 0
+        WHERE COALESCE(s.abandoned, 0) = 0 {course_clause}
         ORDER BY s.start_ts ASC, s.id ASC
-        """
+        """,
+        params,
     ).fetchall()
 
     cv_rows = conn.execute(
@@ -649,11 +663,24 @@ def compute_trajectory(
 def compute_all_kp_mastery(
     conn: sqlite3.Connection,
     sessions: List[Dict[str, Any]],
+    course_ctx: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
-    """Compute rule-approximated KP mastery (§5.3) and prerequisite diagnostics for all 8 KPs."""
-    q_rows = conn.execute(
-        "SELECT id, title, knowledge_point, difficulty FROM question ORDER BY difficulty ASC, id ASC"
-    ).fetchall()
+    """Compute rule-approximated KP mastery (§5.3) and prerequisite diagnostics for active course KPs."""
+    ctx = course_ctx or get_course_context(conn, DEFAULT_COURSE_ID)
+    kps = ctx["knowledge_points"]
+    prereqs_map = ctx["prerequisites"]
+    cid = ctx["id"]
+
+    if cid == ALL_COURSES_ID:
+        q_rows = conn.execute(
+            "SELECT id, title, knowledge_point, difficulty FROM question ORDER BY difficulty ASC, id ASC"
+        ).fetchall()
+    else:
+        q_rows = conn.execute(
+            "SELECT id, title, knowledge_point, difficulty FROM question WHERE COALESCE(course_id, 'data_structures') = ? ORDER BY difficulty ASC, id ASC",
+            (cid,),
+        ).fetchall()
+
     q_by_kp: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for r in q_rows:
         q_by_kp[r["knowledge_point"]].append(dict(r))
@@ -668,7 +695,7 @@ def compute_all_kp_mastery(
     results: List[Dict[str, Any]] = []
     mastery_map: Dict[str, float] = {}
 
-    for kp in SUPPORTED_KNOWLEDGE_POINTS:
+    for kp in kps:
         grp = by_kp.get(kp, [])
         recent = [s for s in grp if s["dt"] and s["dt"] >= cutoff_30d]
         basis = recent if recent else grp
@@ -714,7 +741,7 @@ def compute_all_kp_mastery(
                 "avg_pass_rate": round(avg_pass, 3),
                 "sort_key": round(sort_key, 4),
                 "evidence": evidence,
-                "prerequisites": KP_PREREQUISITES.get(kp, []),
+                "prerequisites": prereqs_map.get(kp, []),
                 "weak_prereqs": [],
                 "prereq_advice": None,
                 "recommended_question": (
@@ -725,10 +752,10 @@ def compute_all_kp_mastery(
             }
         )
 
-    # Attach prerequisite chain diagnostics (v1.1)
+    # Attach prerequisite chain diagnostics (v1.1/v1.2)
     for item in results:
         kp = item["knowledge_point"]
-        prereqs = KP_PREREQUISITES.get(kp, [])
+        prereqs = prereqs_map.get(kp, [])
         weak_p = []
         for pk in prereqs:
             pm = mastery_map.get(pk, 0.0)
@@ -754,18 +781,32 @@ def compute_all_kp_mastery(
 def compute_weak_knowledge_points(
     conn: sqlite3.Connection,
     sessions: List[Dict[str, Any]],
+    course_ctx: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     """Return top-3 weak KPs (§4.6.2) with prerequisite chain attribution."""
-    all_kps = compute_all_kp_mastery(conn, sessions)
+    all_kps = compute_all_kp_mastery(conn, sessions, course_ctx=course_ctx)
     all_kps.sort(key=lambda x: x["sort_key"], reverse=True)
     return all_kps[:3]
 
 
-def compute_error_matrix(sessions: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Compute 8x8 Knowledge-Point x Error-Label matrix for heatmap visualization."""
-    kp_idx = {kp: i for i, kp in enumerate(SUPPORTED_KNOWLEDGE_POINTS)}
+def compute_error_matrix(
+    sessions: List[Dict[str, Any]],
+    course_ctx: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Compute Nx8 Knowledge-Point x Error-Label matrix for active course."""
+    kps = (course_ctx["knowledge_points"] if course_ctx else SUPPORTED_KNOWLEDGE_POINTS)
+    # In cross-course 'all' mode with many KPs, focus on KPs that actually have sessions (up to 12)
+    if course_ctx and course_ctx.get("is_all") and len(kps) > 10:
+        seen = []
+        for s in sessions:
+            if s["knowledge_point"] not in seen:
+                seen.append(s["knowledge_point"])
+        if seen:
+            kps = seen[:12]
+
+    kp_idx = {kp: i for i, kp in enumerate(kps)}
     err_idx = {lb: i for i, lb in enumerate(ERROR_LABELS)}
-    counts = [[0 for _ in ERROR_LABELS] for _ in SUPPORTED_KNOWLEDGE_POINTS]
+    counts = [[0 for _ in ERROR_LABELS] for _ in kps]
 
     for s in sessions:
         ki = kp_idx.get(s["knowledge_point"])
@@ -780,7 +821,7 @@ def compute_error_matrix(sessions: List[Dict[str, Any]]) -> Dict[str, Any]:
     cells: List[List[int]] = []
     max_val = 0
     top_hotspot = None
-    for ki, kp in enumerate(SUPPORTED_KNOWLEDGE_POINTS):
+    for ki, kp in enumerate(kps):
         for ei, lb in enumerate(ERROR_LABELS):
             v = counts[ki][ei]
             cells.append([ei, ki, v])
@@ -789,16 +830,16 @@ def compute_error_matrix(sessions: List[Dict[str, Any]]) -> Dict[str, Any]:
                 top_hotspot = {"knowledge_point": kp, "error_label": lb, "count": v}
 
     err_totals = [
-        {"label": lb, "count": sum(counts[ki][ei] for ki in range(len(SUPPORTED_KNOWLEDGE_POINTS)))}
+        {"label": lb, "count": sum(counts[ki][ei] for ki in range(len(kps)))}
         for ei, lb in enumerate(ERROR_LABELS)
     ]
     kp_totals = [
         {"knowledge_point": kp, "count": sum(counts[ki])}
-        for ki, kp in enumerate(SUPPORTED_KNOWLEDGE_POINTS)
+        for ki, kp in enumerate(kps)
     ]
 
     return {
-        "knowledge_points": SUPPORTED_KNOWLEDGE_POINTS,
+        "knowledge_points": kps,
         "error_labels": ERROR_LABELS,
         "cells": cells,
         "max_count": max_val,
@@ -809,23 +850,74 @@ def compute_error_matrix(sessions: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
+def _auto_dag_coords(kps: List[str], prereqs: Dict[str, List[str]]) -> Dict[str, Tuple[int, int]]:
+    """Compute clean left-to-right topological layer coordinates for any course prerequisite DAG."""
+    layers: Dict[str, int] = {}
+    kp_set = set(kps)
+
+    def _depth(node: str, visiting: set) -> int:
+        if node in layers:
+            return layers[node]
+        if node in visiting:
+            return 0
+        visiting.add(node)
+        ps = [p for p in prereqs.get(node, []) if p in kp_set and p != node]
+        d = 0 if not ps else 1 + max(_depth(p, visiting) for p in ps)
+        visiting.remove(node)
+        layers[node] = d
+        return d
+
+    for kp in kps:
+        _depth(kp, set())
+
+    by_layer: Dict[int, List[str]] = defaultdict(list)
+    for kp in kps:
+        by_layer[layers.get(kp, 0)].append(kp)
+
+    sorted_layers = sorted(by_layer.keys())
+    num_layers = max(1, len(sorted_layers))
+    coords: Dict[str, Tuple[int, int]] = {}
+    for li, l_key in enumerate(sorted_layers):
+        grp = by_layer[l_key]
+        x = 80 if num_layers == 1 else int(80 + li * (720 / max(1, num_layers - 1)))
+        m = len(grp)
+        for j, kp in enumerate(grp):
+            y = 165 if m == 1 else int(55 + j * (220 / max(1, m - 1)))
+            coords[kp] = (x, y)
+    return coords
+
+
 def compute_kp_prerequisite_graph(
     conn: sqlite3.Connection,
     sessions: List[Dict[str, Any]],
+    course_ctx: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Return 8-node prerequisite DAG with rule-approximated mastery values."""
-    all_kps = compute_all_kp_mastery(conn, sessions)
-    # Fixed clean left-to-right layered coordinates for readable DAG layout
-    coords = {
-        "顺序表": (80, 170),
-        "串": (260, 60),
-        "链表": (260, 230),
-        "栈与队列": (440, 230),
-        "树": (620, 170),
-        "查找": (800, 70),
-        "排序": (800, 170),
-        "图": (800, 270),
-    }
+    """Return prerequisite DAG with rule-approximated mastery values for active course."""
+    ctx = course_ctx or get_course_context(conn, DEFAULT_COURSE_ID)
+    all_kps = compute_all_kp_mastery(conn, sessions, course_ctx=ctx)
+
+    # In cross-course 'all' mode, cap to 12 practiced/first KPs to keep graph clean
+    if ctx.get("is_all") and len(all_kps) > 10:
+        practiced = [x for x in all_kps if x["total_attempts"] > 0]
+        all_kps = (practiced if practiced else all_kps)[:10]
+
+    kp_names = [x["knowledge_point"] for x in all_kps]
+    kp_set = set(kp_names)
+
+    if ctx["id"] == DEFAULT_COURSE_ID:
+        coords = {
+            "顺序表": (80, 170),
+            "串": (260, 60),
+            "链表": (260, 230),
+            "栈与队列": (440, 230),
+            "树": (620, 170),
+            "查找": (800, 70),
+            "排序": (800, 170),
+            "图": (800, 270),
+        }
+    else:
+        coords = _auto_dag_coords(kp_names, ctx["prerequisites"])
+
     nodes = []
     for item in all_kps:
         kp = item["knowledge_point"]
@@ -844,9 +936,10 @@ def compute_kp_prerequisite_graph(
             }
         )
     edges = []
-    for target, prereqs in KP_PREREQUISITES.items():
-        for src in prereqs:
-            edges.append({"source": src, "target": target})
+    for target in kp_names:
+        for src in ctx["prerequisites"].get(target, []):
+            if src in kp_set:
+                edges.append({"source": src, "target": target})
     return {"nodes": nodes, "edges": edges}
 
 
@@ -856,8 +949,9 @@ def create_snapshot(
     period_start: Optional[str] = None,
     period_end: Optional[str] = None,
     created_ts: Optional[str] = None,
+    course_id: str = DEFAULT_COURSE_ID,
 ) -> Dict[str, Any]:
-    """Create an immutable snapshot record (§4.5)."""
+    """Create an immutable snapshot record (§4.5 + v1.2 course_id)."""
     radar = compute_radar(sessions)
     today = datetime.now(TZ_CN)
     mon = _week_monday(today)
@@ -868,8 +962,8 @@ def create_snapshot(
 
     cur = conn.execute(
         """
-        INSERT INTO snapshot(period_start, period_end, radar_json, metrics_json, created_ts)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO snapshot(period_start, period_end, radar_json, metrics_json, created_ts, course_id)
+        VALUES (?, ?, ?, ?, ?, ?)
         """,
         (
             p_start,
@@ -877,6 +971,7 @@ def create_snapshot(
             json.dumps(radar["scores"], ensure_ascii=False),
             json.dumps(radar["raw_metrics"], ensure_ascii=False),
             c_ts,
+            course_id,
         ),
     )
     return {
@@ -886,26 +981,41 @@ def create_snapshot(
         "radar": radar["scores"],
         "metrics": radar["raw_metrics"],
         "created_ts": c_ts,
+        "course_id": course_id,
     }
 
 
-def ensure_weekly_snapshot(conn: sqlite3.Connection, sessions: List[Dict[str, Any]]) -> None:
-    """Lazily create this week's Monday snapshot if missing and enough sessions exist."""
+def ensure_weekly_snapshot(
+    conn: sqlite3.Connection,
+    sessions: List[Dict[str, Any]],
+    course_id: str = DEFAULT_COURSE_ID,
+) -> None:
+    """Lazily create this week's Monday snapshot for the course if missing."""
     if len(sessions) < PIT_MIN_SESSIONS:
         return
     today = datetime.now(TZ_CN)
     mon_str = _week_monday(today).strftime("%Y-%m-%d")
     exists = conn.execute(
-        "SELECT id FROM snapshot WHERE period_start = ? LIMIT 1", (mon_str,)
+        "SELECT id FROM snapshot WHERE period_start = ? AND COALESCE(course_id, 'data_structures') = ? LIMIT 1",
+        (mon_str, course_id),
     ).fetchone()
     if not exists:
-        create_snapshot(conn, sessions, period_start=mon_str)
+        create_snapshot(conn, sessions, period_start=mon_str, course_id=course_id)
 
 
-def list_snapshots(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
-    rows = conn.execute(
-        "SELECT * FROM snapshot ORDER BY period_start ASC, id ASC"
-    ).fetchall()
+def list_snapshots(
+    conn: sqlite3.Connection,
+    course_id: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    if course_id and course_id != ALL_COURSES_ID:
+        rows = conn.execute(
+            "SELECT * FROM snapshot WHERE COALESCE(course_id, 'data_structures') = ? ORDER BY period_start ASC, id ASC",
+            (course_id,),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM snapshot ORDER BY period_start ASC, id ASC"
+        ).fetchall()
     out = []
     for r in rows:
         out.append(
@@ -916,6 +1026,7 @@ def list_snapshots(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
                 "radar": json.loads(r["radar_json"] or "{}"),
                 "metrics": json.loads(r["metrics_json"] or "{}"),
                 "created_ts": r["created_ts"],
+                "course_id": r["course_id"] if "course_id" in r.keys() else DEFAULT_COURSE_ID,
             }
         )
     return out

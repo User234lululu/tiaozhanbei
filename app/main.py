@@ -1,4 +1,4 @@
-"""FastAPI entrypoint and all REST API routes for CodeTrail (§9.3)."""
+"""FastAPI entrypoint and all REST API routes for CodeTrail (§9.3 + v1.2 Multi-Course)."""
 import json
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
@@ -11,13 +11,21 @@ from pydantic import BaseModel, Field
 from app.analysis import analyze_code
 from app.compiler import compile_and_run, detect_gcc
 from app.config import (
+    ALL_COURSES_ID,
     DB_PATH,
+    DEFAULT_COURSE_ID,
     ERROR_LABELS,
     PALETTE,
     PUBLIC_DEMO_MODE,
     RADAR_AXES,
     STATIC_DIR,
-    SUPPORTED_KNOWLEDGE_POINTS,
+)
+from app.courses import (
+    create_custom_course,
+    export_course_pack,
+    get_course_context,
+    import_course_pack,
+    list_courses,
 )
 from app.db import db_session, init_db
 from app.metrics import (
@@ -41,9 +49,9 @@ from app.rules import attach_blackhole_attributions, evaluate_rules
 from app.sample_data import load_sample_data
 from app.teacher import aggregate_class_bundles, generate_sample_class_bundles
 
-app = FastAPI(title="码迹 CodeTrail", version="2.0")
+app = FastAPI(title="码迹 CodeTrail", version="1.2")
 
-# Ensure DB & seed questions exist at import / startup
+# Ensure DB, migrations & built-in courses/questions exist at startup
 init_db()
 
 
@@ -62,7 +70,16 @@ class QuestionIn(BaseModel):
     reference_code: str = ""
     time_limit_min: int = Field(30, ge=1, le=300)
     source_note: str = "教材习题改编"
+    course_id: str = DEFAULT_COURSE_ID
     testcases: List[TestcaseIn] = Field(default_factory=list)
+
+
+class CourseCreateIn(BaseModel):
+    name: str = Field(..., min_length=1)
+    description: str = ""
+    knowledge_points: List[str]
+    prerequisites: Dict[str, List[str]] = Field(default_factory=dict)
+    pointer_kps: List[str] = Field(default_factory=list)
 
 
 class CompileRequest(BaseModel):
@@ -122,10 +139,10 @@ def serve_index():
     return FileResponse(str(STATIC_DIR / "index.html"))
 
 
-# ---------- System Status ----------
+# ---------- System Status & Course Management (v1.2) ----------
 
 @app.get("/api/status")
-def get_status():
+def get_status(course_id: str = DEFAULT_COURSE_ID):
     if PUBLIC_DEMO_MODE:
         gcc_info = {
             "available": False,
@@ -136,40 +153,140 @@ def get_status():
     else:
         gcc_info = detect_gcc()
         exposed_db_path = str(DB_PATH)
+
     with db_session() as conn:
-        sample_cnt = conn.execute(
-            "SELECT COUNT(*) FROM session WHERE is_sample = 1 AND COALESCE(abandoned,0) = 0"
-        ).fetchone()[0]
-        real_cnt = conn.execute(
-            "SELECT COUNT(*) FROM session WHERE is_sample = 0 AND COALESCE(abandoned,0) = 0"
-        ).fetchone()[0]
-        q_cnt = conn.execute("SELECT COUNT(*) FROM question").fetchone()[0]
+        ctx = get_course_context(conn, course_id)
+        courses = list_courses(conn)
+        if ctx["id"] == ALL_COURSES_ID:
+            sample_cnt = conn.execute(
+                "SELECT COUNT(*) FROM session WHERE is_sample = 1 AND COALESCE(abandoned,0) = 0"
+            ).fetchone()[0]
+            real_cnt = conn.execute(
+                "SELECT COUNT(*) FROM session WHERE is_sample = 0 AND COALESCE(abandoned,0) = 0"
+            ).fetchone()[0]
+            q_cnt = conn.execute("SELECT COUNT(*) FROM question").fetchone()[0]
+        else:
+            sample_cnt = conn.execute(
+                """
+                SELECT COUNT(*) FROM session s
+                LEFT JOIN question q ON q.id = s.question_id
+                WHERE s.is_sample = 1 AND COALESCE(s.abandoned,0) = 0
+                  AND COALESCE(q.course_id, 'data_structures') = ?
+                """,
+                (ctx["id"],),
+            ).fetchone()[0]
+            real_cnt = conn.execute(
+                """
+                SELECT COUNT(*) FROM session s
+                LEFT JOIN question q ON q.id = s.question_id
+                WHERE s.is_sample = 0 AND COALESCE(s.abandoned,0) = 0
+                  AND COALESCE(q.course_id, 'data_structures') = ?
+                """,
+                (ctx["id"],),
+            ).fetchone()[0]
+            q_cnt = conn.execute(
+                "SELECT COUNT(*) FROM question WHERE COALESCE(course_id, 'data_structures') = ?",
+                (ctx["id"],),
+            ).fetchone()[0]
+
+    palette = dict(PALETTE)
+    palette["kp_colors"] = ctx["kp_colors"]
+
     return {
         "gcc": gcc_info,
         "public_demo": PUBLIC_DEMO_MODE,
+        "active_course": ctx,
+        "courses": courses,
         "sample_count": sample_cnt,
         "real_count": real_cnt,
         "total_sessions": sample_cnt + real_cnt,
         "total_questions": q_cnt,
         "show_sample_badge": sample_cnt > 0 and real_cnt == 0,
         "db_path": exposed_db_path,
-        "knowledge_points": SUPPORTED_KNOWLEDGE_POINTS,
+        "knowledge_points": ctx["knowledge_points"],
         "error_labels": ERROR_LABELS,
         "radar_axes": RADAR_AXES,
-        "palette": PALETTE,
+        "palette": palette,
     }
+
+
+@app.get("/api/courses")
+def api_list_courses():
+    with db_session() as conn:
+        return {"items": list_courses(conn)}
+
+
+@app.post("/api/courses")
+def api_create_course(payload: CourseCreateIn):
+    with db_session() as conn:
+        try:
+            created = create_custom_course(
+                conn,
+                name=payload.name,
+                description=payload.description,
+                knowledge_points=payload.knowledge_points,
+                prerequisites=payload.prerequisites,
+                pointer_kps=payload.pointer_kps,
+            )
+            return {"course": created, "status": "created"}
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.delete("/api/courses/{course_id}")
+def api_delete_course(course_id: str):
+    if PUBLIC_DEMO_MODE:
+        raise HTTPException(status_code=403, detail="公开演示模式下不允许删除课程")
+    with db_session() as conn:
+        row = conn.execute("SELECT id, is_builtin FROM course WHERE id = ?", (course_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="课程不存在")
+        if row["is_builtin"]:
+            raise HTTPException(status_code=400, detail="内置核心课程不可删除")
+        conn.execute(
+            "UPDATE session SET question_id = NULL WHERE question_id IN (SELECT id FROM question WHERE course_id = ?)",
+            (course_id,),
+        )
+        conn.execute("DELETE FROM question WHERE course_id = ?", (course_id,))
+        conn.execute("DELETE FROM snapshot WHERE course_id = ?", (course_id,))
+        conn.execute("DELETE FROM course WHERE id = ?", (course_id,))
+        return {"status": "deleted"}
+
+
+@app.get("/api/courses/{course_id}/export")
+def api_export_course_pack(course_id: str):
+    with db_session() as conn:
+        try:
+            pack = export_course_pack(conn, course_id)
+            return JSONResponse(content=pack)
+        except ValueError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.post("/api/courses/import")
+def api_import_course_pack(payload: Dict[str, Any]):
+    with db_session() as conn:
+        try:
+            res = import_course_pack(conn, payload)
+            return {"status": "ok", **res}
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
 
 
 # ---------- Questions (P7 & P2) ----------
 
 @app.get("/api/questions")
 def list_questions(
+    course_id: str = DEFAULT_COURSE_ID,
     knowledge_point: Optional[str] = None,
     difficulty: Optional[int] = None,
 ):
     with db_session() as conn:
         clauses = []
         params: List[Any] = []
+        if course_id and course_id != ALL_COURSES_ID:
+            clauses.append("COALESCE(course_id, 'data_structures') = ?")
+            params.append(course_id)
         if knowledge_point:
             clauses.append("knowledge_point = ?")
             params.append(knowledge_point)
@@ -190,6 +307,7 @@ def list_questions(
         result = []
         for r in rows:
             item = dict(r)
+            item["course_id"] = item.get("course_id") or DEFAULT_COURSE_ID
             item["testcases"] = tc_map.get(r["id"], [])
             result.append(item)
         return {"items": result, "total": len(result)}
@@ -214,13 +332,15 @@ def get_question(qid: int):
 
 @app.post("/api/questions")
 def create_question(payload: QuestionIn):
-    if payload.knowledge_point not in SUPPORTED_KNOWLEDGE_POINTS:
-        raise HTTPException(status_code=400, detail="不支持的知识点")
     with db_session() as conn:
+        cid = payload.course_id if payload.course_id and payload.course_id != ALL_COURSES_ID else DEFAULT_COURSE_ID
+        ctx = get_course_context(conn, cid)
+        if payload.knowledge_point not in ctx["knowledge_points"]:
+            raise HTTPException(status_code=400, detail=f"知识点「{payload.knowledge_point}」不属于当前课程《{ctx['name']}》")
         cur = conn.execute(
             """
-            INSERT INTO question(title, statement, knowledge_point, difficulty, reference_code, time_limit_min, source_note)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO question(title, statement, knowledge_point, difficulty, reference_code, time_limit_min, source_note, course_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 payload.title.strip(),
@@ -230,6 +350,7 @@ def create_question(payload: QuestionIn):
                 payload.reference_code,
                 payload.time_limit_min,
                 payload.source_note or "教材习题改编",
+                ctx["id"],
             ),
         )
         qid = cur.lastrowid
@@ -238,21 +359,23 @@ def create_question(payload: QuestionIn):
                 "INSERT INTO testcase(question_id, seq, input, expected) VALUES (?, ?, ?, ?)",
                 (qid, idx, tc.input, tc.expected),
             )
-        return {"id": qid, "status": "created"}
+        return {"id": qid, "course_id": ctx["id"], "status": "created"}
 
 
 @app.put("/api/questions/{qid}")
 def update_question(qid: int, payload: QuestionIn):
-    if payload.knowledge_point not in SUPPORTED_KNOWLEDGE_POINTS:
-        raise HTTPException(status_code=400, detail="不支持的知识点")
     with db_session() as conn:
-        exists = conn.execute("SELECT id FROM question WHERE id = ?", (qid,)).fetchone()
-        if not exists:
+        existing = conn.execute("SELECT id, course_id FROM question WHERE id = ?", (qid,)).fetchone()
+        if not existing:
             raise HTTPException(status_code=404, detail="题目不存在")
+        cid = payload.course_id if payload.course_id and payload.course_id != ALL_COURSES_ID else (existing["course_id"] or DEFAULT_COURSE_ID)
+        ctx = get_course_context(conn, cid)
+        if payload.knowledge_point not in ctx["knowledge_points"]:
+            raise HTTPException(status_code=400, detail=f"知识点「{payload.knowledge_point}」不属于课程《{ctx['name']}》")
         conn.execute(
             """
             UPDATE question
-            SET title=?, statement=?, knowledge_point=?, difficulty=?, reference_code=?, time_limit_min=?, source_note=?
+            SET title=?, statement=?, knowledge_point=?, difficulty=?, reference_code=?, time_limit_min=?, source_note=?, course_id=?
             WHERE id=?
             """,
             (
@@ -263,6 +386,7 @@ def update_question(qid: int, payload: QuestionIn):
                 payload.reference_code,
                 payload.time_limit_min,
                 payload.source_note or "教材习题改编",
+                ctx["id"],
                 qid,
             ),
         )
@@ -283,7 +407,6 @@ def delete_question(qid: int):
         exists = conn.execute("SELECT id FROM question WHERE id = ?", (qid,)).fetchone()
         if not exists:
             raise HTTPException(status_code=404, detail="题目不存在")
-        # Nullify question_id on existing sessions so history is preserved
         conn.execute("UPDATE session SET question_id = NULL WHERE question_id = ?", (qid,))
         conn.execute("DELETE FROM question WHERE id = ?", (qid,))
         return {"status": "deleted"}
@@ -336,9 +459,13 @@ def practice_compile(payload: CompileRequest):
 @app.post("/api/sessions/finish")
 def finish_session(payload: FinishSessionRequest):
     with db_session() as conn:
-        q = conn.execute("SELECT id FROM question WHERE id = ?", (payload.question_id,)).fetchone()
+        q = conn.execute(
+            "SELECT id, COALESCE(course_id, 'data_structures') AS course_id FROM question WHERE id = ?",
+            (payload.question_id,),
+        ).fetchone()
         if not q:
             raise HTTPException(status_code=404, detail="题目不存在")
+        cid = q["course_id"]
 
         versions = payload.versions
         submit_count = len(versions)
@@ -398,9 +525,10 @@ def finish_session(payload: FinishSessionRequest):
                 ),
             )
 
-        sessions = load_enriched_sessions(conn)
-        ensure_weekly_snapshot(conn, sessions)
-        evaluate_rules(conn, sessions, persist=True)
+        ctx = get_course_context(conn, cid)
+        sessions = load_enriched_sessions(conn, course_id=cid)
+        ensure_weekly_snapshot(conn, sessions, course_id=cid)
+        evaluate_rules(conn, sessions, persist=True, course_ctx=ctx)
         return {"id": sid, "best_pass_rate": best_pass_rate, "status": "saved"}
 
 
@@ -408,9 +536,14 @@ def finish_session(payload: FinishSessionRequest):
 def create_manual_session(payload: ManualSessionRequest):
     """S3 manual entry fallback (§3.1, TC01)."""
     with db_session() as conn:
-        q = conn.execute("SELECT id FROM question WHERE id = ?", (payload.question_id,)).fetchone()
+        q = conn.execute(
+            "SELECT id, COALESCE(course_id, 'data_structures') AS course_id FROM question WHERE id = ?",
+            (payload.question_id,),
+        ).fetchone()
         if not q:
             raise HTTPException(status_code=404, detail="题目不存在")
+        cid = q["course_id"]
+
         duration_s = int(round(payload.duration_min * 60))
         start_ts = payload.start_ts or now_iso()
         try:
@@ -460,9 +593,10 @@ def create_manual_session(payload: ManualSessionRequest):
                 ),
             )
 
-        sessions = load_enriched_sessions(conn)
-        ensure_weekly_snapshot(conn, sessions)
-        evaluate_rules(conn, sessions, persist=True)
+        ctx = get_course_context(conn, cid)
+        sessions = load_enriched_sessions(conn, course_id=cid)
+        ensure_weekly_snapshot(conn, sessions, course_id=cid)
+        evaluate_rules(conn, sessions, persist=True, course_ctx=ctx)
         return {"id": sid, "status": "created"}
 
 
@@ -470,6 +604,7 @@ def create_manual_session(payload: ManualSessionRequest):
 
 @app.get("/api/sessions")
 def list_sessions(
+    course_id: str = DEFAULT_COURSE_ID,
     knowledge_point: Optional[str] = None,
     difficulty: Optional[int] = None,
     date_from: Optional[str] = None,
@@ -483,6 +618,9 @@ def list_sessions(
     with db_session() as conn:
         clauses = ["COALESCE(s.abandoned, 0) = 0"]
         params: List[Any] = []
+        if course_id and course_id != ALL_COURSES_ID:
+            clauses.append("COALESCE(q.course_id, 'data_structures') = ?")
+            params.append(course_id)
         if knowledge_point:
             clauses.append("q.knowledge_point = ?")
             params.append(knowledge_point)
@@ -518,7 +656,8 @@ def list_sessions(
         offset = (page - 1) * page_size
         rows = conn.execute(
             f"""
-            SELECT s.*, q.title AS question_title, q.knowledge_point, q.difficulty
+            SELECT s.*, q.title AS question_title, q.knowledge_point, q.difficulty,
+                   COALESCE(q.course_id, 'data_structures') AS course_id
             FROM session s
             LEFT JOIN question q ON q.id = s.question_id
             {where}
@@ -605,8 +744,6 @@ def update_session(sid: int, payload: SessionUpdateRequest):
             """,
             (duration_s, best_pass_rate, submit_count, consulted, total_errors, sid),
         )
-        sessions = load_enriched_sessions(conn)
-        evaluate_rules(conn, sessions, persist=True)
         return {"id": sid, "status": "updated"}
 
 
@@ -616,18 +753,15 @@ def delete_session(sid: int):
         exists = conn.execute("SELECT id FROM session WHERE id = ?", (sid,)).fetchone()
         if not exists:
             raise HTTPException(status_code=404, detail="记录不存在")
-        # ON DELETE CASCADE removes associated code_version rows (verified by TC12)
         conn.execute("DELETE FROM session WHERE id = ?", (sid,))
-        sessions = load_enriched_sessions(conn)
-        evaluate_rules(conn, sessions, persist=True)
         return {"status": "deleted"}
 
 
 @app.get("/api/sessions/export")
-def export_sessions_json():
-    """Export all sessions in §6.2 JSON schema."""
+def export_sessions_json(course_id: str = DEFAULT_COURSE_ID):
+    """Export sessions in §6.2 JSON schema for the active course."""
     with db_session() as conn:
-        sessions = load_enriched_sessions(conn)
+        sessions = load_enriched_sessions(conn, course_id=course_id)
     out_sessions = []
     for s in sessions:
         err_types = []
@@ -649,6 +783,7 @@ def export_sessions_json():
     return JSONResponse(
         content={
             "version": 1,
+            "course_id": course_id,
             "exported_at": now_iso(),
             "sessions": out_sessions,
         }
@@ -656,8 +791,8 @@ def export_sessions_json():
 
 
 @app.post("/api/sessions/import")
-def import_sessions_json(payload: Dict[str, Any]):
-    """Atomic all-or-nothing JSON import (§6.2). Rejects entire batch on any error."""
+def import_sessions_json(payload: Dict[str, Any], course_id: str = DEFAULT_COURSE_ID):
+    """Atomic all-or-nothing JSON import (§6.2 + v1.2 multi-course)."""
     if not isinstance(payload, dict) or "sessions" not in payload or not isinstance(payload["sessions"], list):
         raise HTTPException(status_code=400, detail="JSON 结构无效：缺少 sessions 数组")
 
@@ -674,71 +809,78 @@ def import_sessions_json(payload: Dict[str, Any]):
         "submit_count",
         "best_pass_rate",
     ]
-    validated: List[Dict[str, Any]] = []
 
-    for idx, item in enumerate(raw_list, start=1):
-        if not isinstance(item, dict):
-            raise HTTPException(status_code=400, detail=f"第 {idx} 条记录不是有效对象")
-        for f in required_fields:
-            if f not in item or item[f] is None or item[f] == "":
-                raise HTTPException(status_code=400, detail=f"第 {idx} 条记录缺少必填字段：{f}")
-        kp = str(item["knowledge_point"])
-        if kp not in SUPPORTED_KNOWLEDGE_POINTS:
-            raise HTTPException(
-                status_code=400,
-                detail=f"第 {idx} 条记录知识点「{kp}」不在支持列表内",
-            )
-        try:
-            diff = int(item["difficulty"])
-            if not (1 <= diff <= 5):
-                raise ValueError()
-        except Exception:
-            raise HTTPException(status_code=400, detail=f"第 {idx} 条记录 difficulty 须为 1–5 整数")
-        try:
-            dur_s = int(item["duration_s"])
-            if dur_s < 0:
-                raise ValueError()
-        except Exception:
-            raise HTTPException(status_code=400, detail=f"第 {idx} 条记录 duration_s 须为非负整数")
-        try:
-            sub_cnt = int(item["submit_count"])
-            if sub_cnt < 0:
-                raise ValueError()
-        except Exception:
-            raise HTTPException(status_code=400, detail=f"第 {idx} 条记录 submit_count 须为非负整数")
-        try:
-            bpr = float(item["best_pass_rate"])
-        except Exception:
-            raise HTTPException(status_code=400, detail=f"第 {idx} 条记录 best_pass_rate 须为数值")
-
-        start_ts = str(item["start_ts"])
-        try:
-            start_dt = datetime.fromisoformat(start_ts.replace("Z", "+08:00"))
-        except Exception:
-            raise HTTPException(status_code=400, detail=f"第 {idx} 条记录 start_ts 时间格式无效")
-
-        consulted = 1 if int(item.get("consulted", 0)) else 0
-        error_types = item.get("error_types") or []
-        if not isinstance(error_types, list):
-            raise HTTPException(status_code=400, detail=f"第 {idx} 条记录 error_types 须为数组")
-
-        validated.append(
-            {
-                "question_title": str(item["question_title"]).strip(),
-                "knowledge_point": kp,
-                "difficulty": diff,
-                "start_ts": start_ts,
-                "end_ts": (start_dt + timedelta(seconds=dur_s)).isoformat(timespec="seconds"),
-                "duration_s": dur_s,
-                "submit_count": sub_cnt,
-                "consulted": consulted,
-                "best_pass_rate": clamp(round(bpr, 4), 0.0, 1.0),
-                "error_types": [str(e) for e in error_types],
-            }
-        )
-
-    # All validated -> atomic insert
     with db_session() as conn:
+        target_cid = payload.get("course_id") or course_id or DEFAULT_COURSE_ID
+        if target_cid == ALL_COURSES_ID:
+            target_cid = DEFAULT_COURSE_ID
+        ctx = get_course_context(conn, target_cid)
+        all_kps_across_courses = set(ctx["knowledge_points"])
+        for c in list_courses(conn):
+            all_kps_across_courses.update(c["knowledge_points"])
+
+        validated: List[Dict[str, Any]] = []
+        for idx, item in enumerate(raw_list, start=1):
+            if not isinstance(item, dict):
+                raise HTTPException(status_code=400, detail=f"第 {idx} 条记录不是有效对象")
+            for f in required_fields:
+                if f not in item or item[f] is None or item[f] == "":
+                    raise HTTPException(status_code=400, detail=f"第 {idx} 条记录缺少必填字段：{f}")
+            kp = str(item["knowledge_point"])
+            if kp not in all_kps_across_courses:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"第 {idx} 条记录知识点「{kp}」不在当前课程知识点列表内",
+                )
+            try:
+                diff = int(item["difficulty"])
+                if not (1 <= diff <= 5):
+                    raise ValueError()
+            except Exception:
+                raise HTTPException(status_code=400, detail=f"第 {idx} 条记录 difficulty 须为 1–5 整数")
+            try:
+                dur_s = int(item["duration_s"])
+                if dur_s < 0:
+                    raise ValueError()
+            except Exception:
+                raise HTTPException(status_code=400, detail=f"第 {idx} 条记录 duration_s 须为非负整数")
+            try:
+                sub_cnt = int(item["submit_count"])
+                if sub_cnt < 0:
+                    raise ValueError()
+            except Exception:
+                raise HTTPException(status_code=400, detail=f"第 {idx} 条记录 submit_count 须为非负整数")
+            try:
+                bpr = float(item["best_pass_rate"])
+            except Exception:
+                raise HTTPException(status_code=400, detail=f"第 {idx} 条记录 best_pass_rate 须为数值")
+
+            start_ts = str(item["start_ts"])
+            try:
+                start_dt = datetime.fromisoformat(start_ts.replace("Z", "+08:00"))
+            except Exception:
+                raise HTTPException(status_code=400, detail=f"第 {idx} 条记录 start_ts 时间格式无效")
+
+            consulted = 1 if int(item.get("consulted", 0)) else 0
+            error_types = item.get("error_types") or []
+            if not isinstance(error_types, list):
+                raise HTTPException(status_code=400, detail=f"第 {idx} 条记录 error_types 须为数组")
+
+            validated.append(
+                {
+                    "question_title": str(item["question_title"]).strip(),
+                    "knowledge_point": kp,
+                    "difficulty": diff,
+                    "start_ts": start_ts,
+                    "end_ts": (start_dt + timedelta(seconds=dur_s)).isoformat(timespec="seconds"),
+                    "duration_s": dur_s,
+                    "submit_count": sub_cnt,
+                    "consulted": consulted,
+                    "best_pass_rate": clamp(round(bpr, 4), 0.0, 1.0),
+                    "error_types": [str(e) for e in error_types],
+                }
+            )
+
         for rec in validated:
             q = conn.execute(
                 "SELECT id FROM question WHERE title = ? LIMIT 1",
@@ -749,10 +891,10 @@ def import_sessions_json(payload: Dict[str, Any]):
             else:
                 cur_q = conn.execute(
                     """
-                    INSERT INTO question(title, statement, knowledge_point, difficulty, reference_code, time_limit_min, source_note)
-                    VALUES (?, '', ?, ?, '', 30, '导入题·待完善')
+                    INSERT INTO question(title, statement, knowledge_point, difficulty, reference_code, time_limit_min, source_note, course_id)
+                    VALUES (?, '', ?, ?, '', 30, '导入题·待完善', ?)
                     """,
-                    (rec["question_title"], rec["knowledge_point"], rec["difficulty"]),
+                    (rec["question_title"], rec["knowledge_point"], rec["difficulty"], ctx["id"]),
                 )
                 qid = cur_q.lastrowid
 
@@ -795,30 +937,32 @@ def import_sessions_json(payload: Dict[str, Any]):
                     ),
                 )
 
-        sessions = load_enriched_sessions(conn)
-        ensure_weekly_snapshot(conn, sessions)
-        evaluate_rules(conn, sessions, persist=True)
+        sessions = load_enriched_sessions(conn, course_id=ctx["id"])
+        ensure_weekly_snapshot(conn, sessions, course_id=ctx["id"])
+        evaluate_rules(conn, sessions, persist=True, course_ctx=ctx)
 
     return {"imported": len(validated), "status": "ok"}
 
 
-# ---------- Analytics Views (P1, P4, P5, M6, P6) ----------
+# ---------- Analytics Views (P1, P4, P5, P8, M6, P6) ----------
 
 @app.get("/api/dashboard")
-def get_dashboard():
+def get_dashboard(course_id: str = DEFAULT_COURSE_ID):
     with db_session() as conn:
-        sessions = load_enriched_sessions(conn)
-        ensure_weekly_snapshot(conn, sessions)
+        ctx = get_course_context(conn, course_id)
+        sessions = load_enriched_sessions(conn, course_id=ctx["id"])
+        ensure_weekly_snapshot(conn, sessions, course_id=ctx["id"])
         radar = compute_radar(sessions)
         io_data = compute_io_analysis(sessions)
         trajectory = compute_trajectory(sessions, "6w")
-        rules = evaluate_rules(conn, sessions, io_data=io_data, trajectory_data=trajectory, persist=False)
-        weak_kps = compute_weak_knowledge_points(conn, sessions)
-        error_matrix = compute_error_matrix(sessions)
-        kp_graph = compute_kp_prerequisite_graph(conn, sessions)
-        snapshots = list_snapshots(conn)
+        rules = evaluate_rules(
+            conn, sessions, io_data=io_data, trajectory_data=trajectory, persist=False, course_ctx=ctx
+        )
+        weak_kps = compute_weak_knowledge_points(conn, sessions, course_ctx=ctx)
+        error_matrix = compute_error_matrix(sessions, course_ctx=ctx)
+        kp_graph = compute_kp_prerequisite_graph(conn, sessions, course_ctx=ctx)
+        snapshots = list_snapshots(conn, course_id=ctx["id"])
 
-    # Pick comparison baseline: closest snapshot ~6 weeks ago (earliest snapshot if available)
     baseline = None
     if snapshots:
         target_dt = datetime.now(TZ_CN) - timedelta(weeks=6)
@@ -829,7 +973,6 @@ def get_dashboard():
             ),
         )
 
-    # Current week & previous week KPIs for week-over-week delta badges
     now_dt = datetime.now(TZ_CN)
     week_start = (now_dt - timedelta(days=now_dt.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
     this_week = [s for s in sessions if s["dt"] and s["dt"] >= week_start]
@@ -875,6 +1018,7 @@ def get_dashboard():
     real_cnt = sum(1 for s in sessions if s["is_sample"] == 0)
 
     return {
+        "course": ctx,
         "radar": radar,
         "baseline_snapshot": baseline,
         "kpis": {
@@ -897,59 +1041,68 @@ def get_dashboard():
 
 
 @app.get("/api/error-matrix")
-def get_error_matrix():
+def get_error_matrix(course_id: str = DEFAULT_COURSE_ID):
     with db_session() as conn:
-        sessions = load_enriched_sessions(conn)
-    return compute_error_matrix(sessions)
+        ctx = get_course_context(conn, course_id)
+        sessions = load_enriched_sessions(conn, course_id=ctx["id"])
+    return compute_error_matrix(sessions, course_ctx=ctx)
 
 
 @app.get("/api/kp-graph")
-def get_kp_graph():
+def get_kp_graph(course_id: str = DEFAULT_COURSE_ID):
     with db_session() as conn:
-        sessions = load_enriched_sessions(conn)
-        return compute_kp_prerequisite_graph(conn, sessions)
+        ctx = get_course_context(conn, course_id)
+        sessions = load_enriched_sessions(conn, course_id=ctx["id"])
+        return compute_kp_prerequisite_graph(conn, sessions, course_ctx=ctx)
 
 
 @app.get("/api/io-analysis")
-def get_io_analysis(kps: Optional[str] = None):
+def get_io_analysis(course_id: str = DEFAULT_COURSE_ID, kps: Optional[str] = None):
     selected = [k for k in kps.split(",") if k] if kps else None
     with db_session() as conn:
-        sessions = load_enriched_sessions(conn)
+        ctx = get_course_context(conn, course_id)
+        sessions = load_enriched_sessions(conn, course_id=ctx["id"])
         io_data = compute_io_analysis(sessions, selected_kps=selected)
         full_io = io_data if not selected else compute_io_analysis(sessions)
-        rules = evaluate_rules(conn, sessions, io_data=full_io, persist=False)
-        all_kp = compute_all_kp_mastery(conn, sessions)
+        rules = evaluate_rules(conn, sessions, io_data=full_io, persist=False, course_ctx=ctx)
+        all_kp = compute_all_kp_mastery(conn, sessions, course_ctx=ctx)
         io_data["blackholes"] = attach_blackhole_attributions(io_data["blackholes"], rules, all_kp)
     return io_data
 
 
 @app.get("/api/teacher/sample-class")
-def get_teacher_sample_class():
-    """Return 12 deterministic anonymous students for instant Teacher/TA class demo (v1.1)."""
-    return generate_sample_class_bundles()
+def get_teacher_sample_class(course_id: str = DEFAULT_COURSE_ID):
+    with db_session() as conn:
+        ctx = get_course_context(conn, course_id)
+    return generate_sample_class_bundles(course_ctx=ctx)
 
 
 @app.post("/api/teacher/aggregate")
-def post_teacher_aggregate(payload: Dict[str, Any]):
-    """Statelessly aggregate multiple uploaded student JSON exports (v1.1)."""
+def post_teacher_aggregate(payload: Dict[str, Any], course_id: str = DEFAULT_COURSE_ID):
     bundles = payload.get("bundles")
     if not isinstance(bundles, list) or len(bundles) == 0:
         raise HTTPException(status_code=400, detail="请至少上传 1 份有效的学生导出 JSON 文件")
     if len(bundles) > 100:
         raise HTTPException(status_code=400, detail="单次最多汇总 100 份学生记录")
+    with db_session() as conn:
+        ctx = get_course_context(conn, course_id)
     try:
-        return aggregate_class_bundles(bundles, is_sample=False)
+        return aggregate_class_bundles(bundles, is_sample=False, course_ctx=ctx)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/api/trajectory")
-def get_trajectory(range_filter: str = Query("6w", pattern="^(2w|6w|all)$")):
+def get_trajectory(
+    course_id: str = DEFAULT_COURSE_ID,
+    range_filter: str = Query("6w", pattern="^(2w|6w|all)$"),
+):
     with db_session() as conn:
-        sessions = load_enriched_sessions(conn)
-        ensure_weekly_snapshot(conn, sessions)
+        ctx = get_course_context(conn, course_id)
+        sessions = load_enriched_sessions(conn, course_id=ctx["id"])
+        ensure_weekly_snapshot(conn, sessions, course_id=ctx["id"])
         traj = compute_trajectory(sessions, range_filter)
-        snaps = list_snapshots(conn)
+        snaps = list_snapshots(conn, course_id=ctx["id"])
         current_radar = compute_radar(sessions)
     return {
         "trajectory": traj,
@@ -959,19 +1112,21 @@ def get_trajectory(range_filter: str = Query("6w", pattern="^(2w|6w|all)$")):
 
 
 @app.post("/api/snapshots")
-def manual_snapshot():
+def manual_snapshot(course_id: str = DEFAULT_COURSE_ID):
     with db_session() as conn:
-        sessions = load_enriched_sessions(conn)
-        snap = create_snapshot(conn, sessions)
+        ctx = get_course_context(conn, course_id)
+        sessions = load_enriched_sessions(conn, course_id=ctx["id"])
+        snap = create_snapshot(conn, sessions, course_id=ctx["id"])
     return snap
 
 
 @app.get("/api/diagnosis")
-def get_diagnosis():
+def get_diagnosis(course_id: str = DEFAULT_COURSE_ID):
     with db_session() as conn:
-        sessions = load_enriched_sessions(conn)
-        rules = evaluate_rules(conn, sessions, persist=True)
-        weak_kps = compute_weak_knowledge_points(conn, sessions)
+        ctx = get_course_context(conn, course_id)
+        sessions = load_enriched_sessions(conn, course_id=ctx["id"])
+        rules = evaluate_rules(conn, sessions, persist=True, course_ctx=ctx)
+        weak_kps = compute_weak_knowledge_points(conn, sessions, course_ctx=ctx)
     return {
         "rules": rules,
         "weak_kps": weak_kps,
@@ -980,33 +1135,51 @@ def get_diagnosis():
 
 
 @app.get("/api/report")
-def get_report():
+def get_report(course_id: str = DEFAULT_COURSE_ID):
     with db_session() as conn:
-        return assemble_report(conn)
+        return assemble_report(conn, course_id=course_id)
 
 
 # ---------- Sample Data & Maintenance ----------
 
 @app.post("/api/sample/load")
-def api_load_sample():
+def api_load_sample(course_id: str = DEFAULT_COURSE_ID):
     with db_session() as conn:
-        info = load_sample_data(conn)
-        sessions = load_enriched_sessions(conn)
-        evaluate_rules(conn, sessions, persist=True)
-    return {"status": "ok", **info}
+        ctx = get_course_context(conn, course_id)
+        info = load_sample_data(conn, course_id=ctx["id"])
+        sessions = load_enriched_sessions(conn, course_id=ctx["id"])
+        evaluate_rules(conn, sessions, persist=True, course_ctx=ctx)
+    return {"status": "ok", "course_id": ctx["id"], "course_name": ctx["name"], **info}
 
 
 @app.post("/api/sample/clear")
-def api_clear_sample():
+def api_clear_sample(course_id: str = DEFAULT_COURSE_ID):
     with db_session() as conn:
-        cur = conn.execute("DELETE FROM session WHERE is_sample = 1")
-        real_cnt = conn.execute("SELECT COUNT(*) FROM session WHERE is_sample = 0").fetchone()[0]
-        if real_cnt == 0:
-            conn.execute("DELETE FROM snapshot")
-            conn.execute("DELETE FROM rule_hit")
+        if course_id == ALL_COURSES_ID:
+            cur = conn.execute("DELETE FROM session WHERE is_sample = 1")
+            real_cnt = conn.execute("SELECT COUNT(*) FROM session WHERE is_sample = 0").fetchone()[0]
+            if real_cnt == 0:
+                conn.execute("DELETE FROM snapshot")
+                conn.execute("DELETE FROM rule_hit")
         else:
-            sessions = load_enriched_sessions(conn)
-            evaluate_rules(conn, sessions, persist=True)
+            cur = conn.execute(
+                """
+                DELETE FROM session
+                WHERE is_sample = 1
+                  AND question_id IN (SELECT id FROM question WHERE COALESCE(course_id, 'data_structures') = ?)
+                """,
+                (course_id,),
+            )
+            real_cnt = conn.execute(
+                """
+                SELECT COUNT(*) FROM session s
+                LEFT JOIN question q ON q.id = s.question_id
+                WHERE s.is_sample = 0 AND COALESCE(q.course_id, 'data_structures') = ?
+                """,
+                (course_id,),
+            ).fetchone()[0]
+            if real_cnt == 0:
+                conn.execute("DELETE FROM snapshot WHERE COALESCE(course_id, 'data_structures') = ?", (course_id,))
     return {"status": "ok", "deleted": cur.rowcount}
 
 

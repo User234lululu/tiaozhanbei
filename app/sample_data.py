@@ -7,11 +7,14 @@ from typing import Dict, List
 
 from app.analysis import analyze_code
 from app.config import (
+    ALL_COURSES_ID,
+    DEFAULT_COURSE_ID,
     POINTER_KNOWLEDGE_POINTS,
     SAMPLE_COUNT,
     SAMPLE_SEED,
     SUPPORTED_KNOWLEDGE_POINTS,
 )
+from app.courses import get_course_context, list_courses
 from app.metrics import (
     TZ_CN,
     clamp,
@@ -83,57 +86,76 @@ def _synth_c_code(
     return "\n".join(lines)
 
 
-def load_sample_data(conn: sqlite3.Connection) -> Dict[str, int]:
-    """Generate 40 deterministic sample sessions across 6 weeks with code_versions & snapshots."""
-    rng = random.Random(SAMPLE_SEED)
+def _load_course_sample(conn: sqlite3.Connection, course_id: str) -> Dict[str, int]:
+    """Generate deterministic 6-week sample records for a specific course (40 records for 8-KP courses)."""
+    ctx = get_course_context(conn, course_id)
+    kps = ctx["knowledge_points"]
+    if not kps:
+        return {"inserted": 0, "total_target": 0}
 
-    # Clear previous sample records to keep loading idempotent
-    conn.execute("DELETE FROM session WHERE is_sample = 1")
-    real_cnt = conn.execute("SELECT COUNT(*) FROM session WHERE is_sample = 0").fetchone()[0]
+    seed = SAMPLE_SEED if course_id == DEFAULT_COURSE_ID else (SAMPLE_SEED + sum(ord(ch) for ch in course_id))
+    rng = random.Random(seed)
+    ptr_kps = set(ctx.get("pointer_kps") or [])
+
+    # Clear previous sample records belonging to THIS course only
+    conn.execute(
+        """
+        DELETE FROM session
+        WHERE is_sample = 1
+          AND question_id IN (SELECT id FROM question WHERE COALESCE(course_id, 'data_structures') = ?)
+        """,
+        (course_id,),
+    )
+    real_cnt = conn.execute(
+        """
+        SELECT COUNT(*) FROM session s
+        LEFT JOIN question q ON q.id = s.question_id
+        WHERE s.is_sample = 0 AND COALESCE(q.course_id, 'data_structures') = ?
+        """,
+        (course_id,),
+    ).fetchone()[0]
     if real_cnt == 0:
-        conn.execute("DELETE FROM snapshot")
-        conn.execute("DELETE FROM rule_hit")
+        conn.execute(
+            "DELETE FROM snapshot WHERE COALESCE(course_id, 'data_structures') = ?",
+            (course_id,),
+        )
 
-    # Fetch built-in questions grouped by KP
     q_rows = conn.execute(
-        "SELECT id, title, knowledge_point, difficulty FROM question ORDER BY id ASC"
+        "SELECT id, title, knowledge_point, difficulty FROM question WHERE COALESCE(course_id, 'data_structures') = ? ORDER BY id ASC",
+        (course_id,),
     ).fetchall()
-    q_by_kp: Dict[str, List[Dict]] = {kp: [] for kp in SUPPORTED_KNOWLEDGE_POINTS}
+    q_by_kp: Dict[str, List[Dict]] = {kp: [] for kp in kps}
     for r in q_rows:
         kp = r["knowledge_point"]
         if kp in q_by_kp:
             q_by_kp[kp].append(dict(r))
 
-    # Build 40 slots: 8 KPs x 5 sessions each = 40
-    # Difficulty quota: 1-2 (16 = 40%), 3 (14 = 35%), 4-5 (10 = 25%)
+    per_kp = 5
+    total_slots = len(kps) * per_kp
     diff_pool = (
-        [1] * 8 + [2] * 8 + [3] * 14 + [4] * 6 + [5] * 4
-    )
+        [1] * max(1, int(total_slots * 0.2))
+        + [2] * max(1, int(total_slots * 0.2))
+        + [3] * max(1, int(total_slots * 0.35))
+        + [4] * max(1, int(total_slots * 0.15))
+        + [5] * max(1, total_slots)
+    )[:total_slots]
     rng.shuffle(diff_pool)
 
-    # Spread 40 sessions across 6 weeks (week 0..5), ~6-7 per week
-    # Ensure each KP has 5 sessions spread across early/mid/late weeks
-    records_plan = []
-    week_counts = [7, 7, 7, 6, 7, 6]  # sums to 40
-    week_slots: List[int] = []
-    for w_idx, cnt in enumerate(week_counts):
-        week_slots.extend([w_idx] * cnt)
+    # Spread slots evenly across 6 weeks
+    week_slots: List[int] = [i % 6 for i in range(total_slots)]
     rng.shuffle(week_slots)
 
+    records_plan = []
     slot_idx = 0
-    for kp_idx, kp in enumerate(SUPPORTED_KNOWLEDGE_POINTS):
-        # Pick 5 weeks covering early to late for each KP
-        kp_weeks = sorted([week_slots[slot_idx + j] for j in range(5)])
-        slot_idx += 5
+    for kp_idx, kp in enumerate(kps):
+        kp_weeks = sorted([week_slots[slot_idx + j] for j in range(per_kp)])
+        slot_idx += per_kp
         kp_qs = q_by_kp.get(kp) or []
-        for j in range(5):
-            target_diff = diff_pool[kp_idx * 5 + j]
+        for j in range(per_kp):
+            target_diff = diff_pool[kp_idx * per_kp + j]
             chosen_q = None
             if kp_qs:
-                chosen_q = min(kp_qs, key=lambda x: abs(x["difficulty"] - target_diff))
-                # Rotate across all 5 questions of this KP when possible
-                if len(kp_qs) >= 5:
-                    chosen_q = kp_qs[j]
+                chosen_q = kp_qs[j % len(kp_qs)]
             records_plan.append(
                 {
                     "kp": kp,
@@ -144,17 +166,14 @@ def load_sample_data(conn: sqlite3.Connection) -> Dict[str, int]:
                 }
             )
 
-    # Sort chronologically by week
     records_plan.sort(key=lambda r: (r["week"], rng.random()))
 
-    # Anchor end date to current local date so "近 6 周" and "本周" are populated
     now = datetime.now(TZ_CN).replace(minute=0, second=0, microsecond=0)
-    # Start Monday 5 weeks ago (covers 6 calendar weeks including current week)
     curr_monday = (now - timedelta(days=now.weekday())).replace(hour=9)
     start_monday = curr_monday - timedelta(weeks=5)
 
-    # KPs designed to have clear positive marginal log relationship p ~ a*ln(t) + b
-    marginal_kps = {"顺序表", "栈与队列", "查找", "排序"}
+    # Select half of KPs for clear positive marginal log relationship
+    marginal_kps = {kps[i] for i in range(0, len(kps), 2)}
     marginal_profiles = [
         (7.0, 0.25),
         (13.0, 0.50),
@@ -162,24 +181,20 @@ def load_sample_data(conn: sqlite3.Connection) -> Dict[str, int]:
         (29.0, 0.90),
         (40.0, 1.00),
     ]
+    rushed_kps = {kps[min(3, len(kps) - 1)], kps[min(5, len(kps) - 1)]}
 
     inserted = 0
     for idx, item in enumerate(records_plan):
-        wk = item["week"]  # 0..5
-        progress = wk / 5.0  # 0.0 -> 1.0
+        wk = item["week"]
+        progress = wk / 5.0
         kp = item["kp"]
         kp_slot = item["kp_slot"]
         q = item["question"]
 
-        # Base trends per §3.2:
-        # pass_rate: 0.45 -> 0.82
-        # duration: 38 min -> 22 min
-        # errors: 3.2 -> 0.9
         perturb = lambda v: v * rng.uniform(0.85, 1.15)
 
         if kp in marginal_kps:
-            base_min, base_pass = marginal_profiles[kp_slot]
-            # Slightly adjust by week progress while preserving positive log curve
+            base_min, base_pass = marginal_profiles[kp_slot % len(marginal_profiles)]
             dur_min = max(4.0, perturb(base_min * (1.08 - 0.14 * progress)))
             pass_rate = clamp(perturb(base_pass * (0.92 + 0.14 * progress)), 0.0, 1.0)
             if pass_rate > 0.93:
@@ -192,13 +207,11 @@ def load_sample_data(conn: sqlite3.Connection) -> Dict[str, int]:
             if pass_rate > 0.88:
                 pass_rate = 1.0
 
-        # Inject 3 realistic time-blackhole / stuck points in pointer KPs for P4 demo
-        if kp in POINTER_KNOWLEDGE_POINTS and kp_slot == 0:
+        if kp in ptr_kps and kp_slot == 0:
             dur_min = round(rng.uniform(58.0, 74.0), 1)
             pass_rate = round(rng.uniform(0.2, 0.4), 2)
 
-        # Inject 2 rushed perfunctory points
-        if kp in {"串", "图"} and kp_slot == 1:
+        if kp in rushed_kps and kp_slot == 1:
             dur_min = round(rng.uniform(6.0, 9.5), 1)
             pass_rate = round(rng.uniform(0.2, 0.4), 2)
 
@@ -211,7 +224,6 @@ def load_sample_data(conn: sqlite3.Connection) -> Dict[str, int]:
         submit_count = max(1, min(7, 1 + (total_errors // 2) + (1 if pass_rate < 1.0 else 0)))
         consulted = 1 if (pass_rate < 0.7 or dur_min > 32) and rng.random() < 0.65 else 0
 
-        # Timestamp within the target week
         day_offset = rng.randint(0, 5 if wk < 5 else min(now.weekday(), 5))
         hour_offset = rng.randint(9, 21)
         start_dt = start_monday + timedelta(weeks=wk, days=day_offset, hours=hour_offset - 9, minutes=rng.randint(0, 50))
@@ -240,8 +252,6 @@ def load_sample_data(conn: sqlite3.Connection) -> Dict[str, int]:
         sid = cur.lastrowid
         inserted += 1
 
-        # Build code_version sequence for this session
-        # Error label pool weighted so pointer KPs generate realistic type/pointer errors
         remaining_errors = total_errors
         prev_ts = start_dt
         total_cases = 5
@@ -265,7 +275,7 @@ def load_sample_data(conn: sqlite3.Connection) -> Dict[str, int]:
                     err_cnt = take
                     err_labels = []
                     for _ in range(take):
-                        if kp in POINTER_KNOWLEDGE_POINTS:
+                        if kp in ptr_kps:
                             err_labels.append(
                                 rng.choices(
                                     ["类型不匹配", "指针与内存", "语法错误", "未声明标识符"],
@@ -286,7 +296,6 @@ def load_sample_data(conn: sqlite3.Connection) -> Dict[str, int]:
                     err_labels = [] if pass_rate >= 0.9999 else ["逻辑错误"]
                     pass_cases = int(round(pass_rate * total_cases * (0.7 if not is_last else 1.0)))
 
-            # Synthetic code for static analysis (evolves across seq so Diff replay is rich)
             cr_target = 0.03 + 0.07 * progress
             fl_target = int(round(36 - 10 * progress))
             code_str = _synth_c_code(
@@ -324,17 +333,18 @@ def load_sample_data(conn: sqlite3.Connection) -> Dict[str, int]:
                 ),
             )
 
-    # Create weekly immutable snapshots across the 6 weeks so P1 baseline & P5 snapshot selector work
-    all_sessions = load_enriched_sessions(conn)
+    # Create weekly immutable snapshots across the 6 weeks for this course
+    course_sessions = load_enriched_sessions(conn, course_id=course_id)
     for wk in range(6):
         wk_mon = start_monday + timedelta(weeks=wk)
         wk_sun = wk_mon + timedelta(days=6, hours=23, minutes=59)
-        prefix = [s for s in all_sessions if s["dt"] and s["dt"] <= wk_sun]
+        prefix = [s for s in course_sessions if s["dt"] and s["dt"] <= wk_sun]
         if len(prefix) >= 5:
             p_start = wk_mon.strftime("%Y-%m-%d")
             p_end = wk_sun.strftime("%Y-%m-%d")
             exists = conn.execute(
-                "SELECT id FROM snapshot WHERE period_start = ? LIMIT 1", (p_start,)
+                "SELECT id FROM snapshot WHERE period_start = ? AND COALESCE(course_id, 'data_structures') = ? LIMIT 1",
+                (p_start, course_id),
             ).fetchone()
             if not exists:
                 create_snapshot(
@@ -343,6 +353,19 @@ def load_sample_data(conn: sqlite3.Connection) -> Dict[str, int]:
                     period_start=p_start,
                     period_end=p_end,
                     created_ts=wk_sun.isoformat(timespec="seconds"),
+                    course_id=course_id,
                 )
 
-    return {"inserted": inserted, "total_target": SAMPLE_COUNT}
+    return {"inserted": inserted, "total_target": total_slots}
+
+
+def load_sample_data(conn: sqlite3.Connection, course_id: str = DEFAULT_COURSE_ID) -> Dict[str, int]:
+    """Generate deterministic sample data for the requested course (or all built-in courses)."""
+    if course_id == ALL_COURSES_ID:
+        total_ins = 0
+        for c in list_courses(conn):
+            if c["question_count"] > 0:
+                res = _load_course_sample(conn, c["id"])
+                total_ins += res["inserted"]
+        return {"inserted": total_ins, "total_target": total_ins}
+    return _load_course_sample(conn, course_id or DEFAULT_COURSE_ID)

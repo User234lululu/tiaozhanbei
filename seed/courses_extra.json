@@ -1,0 +1,837 @@
+[
+  {
+    "id": "c_basics",
+    "name": "C语言程序设计基础",
+    "description": "面向大一软件工程新生的 C11 基础语法、数组、函数、指针与内存管理训练",
+    "knowledge_points": [
+      "变量与表达式",
+      "分支与循环",
+      "数组",
+      "函数与递归",
+      "指针基础",
+      "字符串",
+      "结构体",
+      "动态内存"
+    ],
+    "pointer_kps": [
+      "指针基础",
+      "字符串",
+      "动态内存"
+    ],
+    "prerequisites": {
+      "变量与表达式": [],
+      "分支与循环": [
+        "变量与表达式"
+      ],
+      "数组": [
+        "分支与循环"
+      ],
+      "函数与递归": [
+        "分支与循环"
+      ],
+      "指针基础": [
+        "变量与表达式",
+        "数组"
+      ],
+      "字符串": [
+        "数组",
+        "指针基础"
+      ],
+      "结构体": [
+        "数组",
+        "指针基础"
+      ],
+      "动态内存": [
+        "指针基础",
+        "结构体"
+      ]
+    },
+    "questions": [
+      {
+        "title": "摄氏温度与华氏温度换算",
+        "knowledge_point": "变量与表达式",
+        "difficulty": 1,
+        "time_limit_min": 15,
+        "source_note": "教材习题改编",
+        "statement": "输入一个华氏温度 F（浮点数），按公式 C = 5 * (F - 32) / 9 计算对应摄氏温度，保留 2 位小数输出。",
+        "reference_code": "#include <stdio.h>\n\n/* 华氏转摄氏温度换算 */\nint main(void) {\n    double f;\n    if (scanf(\"%lf\", &f) != 1) return 0;\n    double c = 5.0 * (f - 32.0) / 9.0;\n    printf(\"%.2f\\n\", c);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "32\n",
+            "expected": "0.00"
+          },
+          {
+            "input": "212\n",
+            "expected": "100.00"
+          },
+          {
+            "input": "77\n",
+            "expected": "25.00"
+          }
+        ]
+      },
+      {
+        "title": "整数各位数字之和与逆序数",
+        "knowledge_point": "变量与表达式",
+        "difficulty": 2,
+        "time_limit_min": 15,
+        "source_note": "教材习题改编",
+        "statement": "输入一个正整数 n（1<=n<=1000000），输出两数：各位数字之和与十进制逆序整数（去掉前导零），空格分隔。",
+        "reference_code": "#include <stdio.h>\n\n/* 求正整数各位和及逆序数 */\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    int sum = 0, rev = 0, cur = n;\n    while (cur > 0) {\n        int d = cur % 10;\n        sum += d;\n        rev = rev * 10 + d;\n        cur /= 10;\n    }\n    printf(\"%d %d\\n\", sum, rev);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "1234\n",
+            "expected": "10 4321"
+          },
+          {
+            "input": "1200\n",
+            "expected": "3 21"
+          },
+          {
+            "input": "9\n",
+            "expected": "9 9"
+          }
+        ]
+      },
+      {
+        "title": "区间素数个数统计",
+        "knowledge_point": "分支与循环",
+        "difficulty": 2,
+        "time_limit_min": 20,
+        "source_note": "教材习题改编",
+        "statement": "输入两个正整数 L 和 R（1<=L<=R<=10000），统计并输出闭区间 [L, R] 内的素数个数。",
+        "reference_code": "#include <stdio.h>\n\n/* 判断素数 */\nint is_prime(int x) {\n    if (x < 2) return 0;\n    for (int d = 2; d * d <= x; d++) {\n        if (x % d == 0) return 0;\n    }\n    return 1;\n}\n\nint main(void) {\n    int l, r, cnt = 0;\n    if (scanf(\"%d %d\", &l, &r) != 2) return 0;\n    for (int i = l; i <= r; i++) {\n        if (is_prime(i)) cnt++;\n    }\n    printf(\"%d\\n\", cnt);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "1 10\n",
+            "expected": "4"
+          },
+          {
+            "input": "10 20\n",
+            "expected": "4"
+          },
+          {
+            "input": "2 2\n",
+            "expected": "1"
+          }
+        ]
+      },
+      {
+        "title": "闰年判定与当月天数",
+        "knowledge_point": "分支与循环",
+        "difficulty": 1,
+        "time_limit_min": 15,
+        "source_note": "教材习题改编",
+        "statement": "输入年份 y 和月份 m（1<=m<=12），输出该年该月共有多少天。",
+        "reference_code": "#include <stdio.h>\n\n/* 根据闰年规则输出当月天数 */\nint main(void) {\n    int y, m;\n    if (scanf(\"%d %d\", &y, &m) != 2) return 0;\n    int leap = (y % 400 == 0) || (y % 4 == 0 && y % 100 != 0);\n    int days[] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};\n    int ans = days[m] + (m == 2 && leap ? 1 : 0);\n    printf(\"%d\\n\", ans);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "2024 2\n",
+            "expected": "29"
+          },
+          {
+            "input": "1900 2\n",
+            "expected": "28"
+          },
+          {
+            "input": "2026 11\n",
+            "expected": "30"
+          }
+        ]
+      },
+      {
+        "title": "二维矩阵转置输出",
+        "knowledge_point": "数组",
+        "difficulty": 2,
+        "time_limit_min": 20,
+        "source_note": "教材习题改编",
+        "statement": "输入矩阵行数 r 和列数 c（1<=r,c<=20）以及 r 行 c 列整数，输出其转置矩阵（c 行 r 列，每行元素空格分隔）。",
+        "reference_code": "#include <stdio.h>\n\n/* 二维数组转置 */\nint main(void) {\n    int r, c, mat[25][25];\n    if (scanf(\"%d %d\", &r, &c) != 2) return 0;\n    for (int i = 0; i < r; i++) {\n        for (int j = 0; j < c; j++) scanf(\"%d\", &mat[i][j]);\n    }\n    for (int j = 0; j < c; j++) {\n        for (int i = 0; i < r; i++) {\n            if (i > 0) putchar(' ');\n            printf(\"%d\", mat[i][j]);\n        }\n        putchar('\\n');\n    }\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "2 3\n1 2 3\n4 5 6\n",
+            "expected": "1 4\n2 5\n3 6"
+          },
+          {
+            "input": "1 3\n7 8 9\n",
+            "expected": "7\n8\n9"
+          },
+          {
+            "input": "2 2\n1 2\n3 4\n",
+            "expected": "1 3\n2 4"
+          }
+        ]
+      },
+      {
+        "title": "数组主元素与最大值下标",
+        "knowledge_point": "数组",
+        "difficulty": 3,
+        "time_limit_min": 25,
+        "source_note": "教材习题改编",
+        "statement": "输入长度 n（1<=n<=100）和 n 个整数，输出数组中的最大值及其首次出现的下标（从 0 开始），以及数组平均值（保留 2 位小数），三者空格分隔。",
+        "reference_code": "#include <stdio.h>\n\n/* 一维数组统计最大值、下标与均值 */\nint main(void) {\n    int n, arr[105];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    int best_idx = 0;\n    long long sum = 0;\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &arr[i]);\n        sum += arr[i];\n        if (arr[i] > arr[best_idx]) best_idx = i;\n    }\n    printf(\"%d %d %.2f\\n\", arr[best_idx], best_idx, (double)sum / n);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "4\n3 9 2 9\n",
+            "expected": "9 1 5.75"
+          },
+          {
+            "input": "3\n-5 -2 -8\n",
+            "expected": "-2 1 -5.00"
+          },
+          {
+            "input": "1\n10\n",
+            "expected": "10 0 10.00"
+          }
+        ]
+      },
+      {
+        "title": "辗转相除法求最大公约数与最小公倍数",
+        "knowledge_point": "函数与递归",
+        "difficulty": 2,
+        "time_limit_min": 20,
+        "source_note": "教材习题改编",
+        "statement": "输入两个正整数 a、b（1<=a,b<=100000），编写递归函数求最大公约数 GCD，并输出 GCD 与最小公倍数 LCM（空格分隔）。",
+        "reference_code": "#include <stdio.h>\n\n/* 欧几里得递归求 GCD */\nlong long gcd(long long a, long long b) {\n    return b == 0 ? a : gcd(b, a % b);\n}\n\nint main(void) {\n    long long a, b;\n    if (scanf(\"%lld %lld\", &a, &b) != 2) return 0;\n    long long g = gcd(a, b);\n    long long l = (a / g) * b;\n    printf(\"%lld %lld\\n\", g, l);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "12 18\n",
+            "expected": "6 36"
+          },
+          {
+            "input": "7 13\n",
+            "expected": "1 91"
+          },
+          {
+            "input": "24 8\n",
+            "expected": "8 24"
+          }
+        ]
+      },
+      {
+        "title": "汉诺塔最少移动步数与斐波那契数列",
+        "knowledge_point": "函数与递归",
+        "difficulty": 3,
+        "time_limit_min": 25,
+        "source_note": "教材习题改编",
+        "statement": "输入正整数 n（1<=n<=30），输出第 n 项斐波那契数（F(1)=1, F(2)=1）以及 n 层汉诺塔最少移动步数，空格分隔。",
+        "reference_code": "#include <stdio.h>\n\n/* 递归/递推求解斐波那契与汉诺塔步数 */\nlong long hanoi_steps(int n) {\n    if (n <= 1) return n;\n    return 2 * hanoi_steps(n - 1) + 1;\n}\n\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    long long f1 = 1, f2 = 1;\n    for (int i = 3; i <= n; i++) {\n        long long nxt = f1 + f2;\n        f1 = f2;\n        f2 = nxt;\n    }\n    long long fib = (n <= 2) ? 1 : f2;\n    printf(\"%lld %lld\\n\", fib, hanoi_steps(n));\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "5\n",
+            "expected": "5 31"
+          },
+          {
+            "input": "1\n",
+            "expected": "1 1"
+          },
+          {
+            "input": "10\n",
+            "expected": "55 1023"
+          }
+        ]
+      },
+      {
+        "title": "指针参数实现三数升序排序",
+        "knowledge_point": "指针基础",
+        "difficulty": 3,
+        "time_limit_min": 20,
+        "source_note": "教材习题改编",
+        "statement": "输入三个整数 a、b、c，编写使用指针参数交换两整数的函数 swap(int *x, int *y)，将三个数按从小到大输出。",
+        "reference_code": "#include <stdio.h>\n\n/* 通过指针交换两个整数 */\nvoid swap_int(int *x, int *y) {\n    int tmp = *x;\n    *x = *y;\n    *y = tmp;\n}\n\nint main(void) {\n    int a, b, c;\n    if (scanf(\"%d %d %d\", &a, &b, &c) != 3) return 0;\n    if (a > b) swap_int(&a, &b);\n    if (a > c) swap_int(&a, &c);\n    if (b > c) swap_int(&b, &c);\n    printf(\"%d %d %d\\n\", a, b, c);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "9 2 5\n",
+            "expected": "2 5 9"
+          },
+          {
+            "input": "-1 -5 0\n",
+            "expected": "-5 -1 0"
+          },
+          {
+            "input": "4 4 1\n",
+            "expected": "1 4 4"
+          }
+        ]
+      },
+      {
+        "title": "双指针原地反转整型数组",
+        "knowledge_point": "指针基础",
+        "difficulty": 4,
+        "time_limit_min": 25,
+        "source_note": "教材习题改编",
+        "statement": "输入长度 n（1<=n<=100）和 n 个整数，仅使用指针移动（int *p, *q）就地反转数组并输出。",
+        "reference_code": "#include <stdio.h>\n\n/* 指针遍历原地反转数组 */\nvoid reverse_ptr(int *begin, int *end) {\n    while (begin < end) {\n        int tmp = *begin;\n        *begin = *end;\n        *end = tmp;\n        begin++;\n        end--;\n    }\n}\n\nint main(void) {\n    int n, arr[105];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", arr + i);\n    reverse_ptr(arr, arr + n - 1);\n    for (int i = 0; i < n; i++) {\n        if (i > 0) putchar(' ');\n        printf(\"%d\", *(arr + i));\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "5\n1 2 3 4 5\n",
+            "expected": "5 4 3 2 1"
+          },
+          {
+            "input": "2\n8 3\n",
+            "expected": "3 8"
+          },
+          {
+            "input": "1\n7\n",
+            "expected": "7"
+          }
+        ]
+      },
+      {
+        "title": "指针统计字符串元音与数字个数",
+        "knowledge_point": "字符串",
+        "difficulty": 3,
+        "time_limit_min": 20,
+        "source_note": "教材习题改编",
+        "statement": "输入不含空格的字符串（长度不超过 200），用字符指针遍历统计元音字母（aeiouAEIOU）个数和数字字符个数，空格分隔输出。",
+        "reference_code": "#include <stdio.h>\n\n/* 字符指针统计元音与数字数量 */\nint is_vowel(char c) {\n    const char *v = \"aeiouAEIOU\";\n    while (*v) {\n        if (*v == c) return 1;\n        v++;\n    }\n    return 0;\n}\n\nint main(void) {\n    char s[256];\n    if (scanf(\"%255s\", s) != 1) return 0;\n    int vowels = 0, digits = 0;\n    for (char *p = s; *p != '\\0'; p++) {\n        if (is_vowel(*p)) vowels++;\n        else if (*p >= '0' && *p <= '9') digits++;\n    }\n    printf(\"%d %d\\n\", vowels, digits);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "CodeTrail2026\n",
+            "expected": "4 4"
+          },
+          {
+            "input": "AEIOU123\n",
+            "expected": "5 3"
+          },
+          {
+            "input": "xyz\n",
+            "expected": "0 0"
+          }
+        ]
+      },
+      {
+        "title": "手写字符串拷贝与大写转换",
+        "knowledge_point": "字符串",
+        "difficulty": 4,
+        "time_limit_min": 25,
+        "source_note": "教材习题改编",
+        "statement": "输入一个不含空格的字符串（长度不超过 200），不使用库函数，将所有小写字母转为大写并删除所有数字字符后输出。",
+        "reference_code": "#include <stdio.h>\n\n/* 字符指针原地过滤数字并转大写 */\nint main(void) {\n    char src[256], dst[256];\n    if (scanf(\"%255s\", src) != 1) return 0;\n    char *p = src, *q = dst;\n    while (*p != '\\0') {\n        if (*p >= 'a' && *p <= 'z') {\n            *q++ = (char)(*p - 'a' + 'A');\n        } else if (!(*p >= '0' && *p <= '9')) {\n            *q++ = *p;\n        }\n        p++;\n    }\n    *q = '\\0';\n    printf(\"%s\\n\", dst);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "ab12Cd3\n",
+            "expected": "ABCD"
+          },
+          {
+            "input": "hello2026world\n",
+            "expected": "HELLOWORLD"
+          },
+          {
+            "input": "C_Lang99\n",
+            "expected": "C_LANG"
+          }
+        ]
+      },
+      {
+        "title": "学生成绩结构体排序",
+        "knowledge_point": "结构体",
+        "difficulty": 3,
+        "time_limit_min": 30,
+        "source_note": "教材习题改编",
+        "statement": "输入学生人数 n（1<=n<=50），随后 n 行每行输入姓名（无空格）和整数成绩。按成绩降序排列（同分按姓名字典序升序），逐行输出姓名和成绩。",
+        "reference_code": "#include <stdio.h>\n#include <string.h>\n\ntypedef struct {\n    char name[32];\n    int score;\n} Student;\n\n/* 结构体数组按多关键字排序 */\nint main(void) {\n    int n;\n    Student arr[55];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) {\n        scanf(\"%31s %d\", arr[i].name, &arr[i].score);\n    }\n    for (int i = 0; i < n - 1; i++) {\n        for (int j = 0; j < n - 1 - i; j++) {\n            int need_swap = 0;\n            if (arr[j].score < arr[j + 1].score) need_swap = 1;\n            else if (arr[j].score == arr[j + 1].score && strcmp(arr[j].name, arr[j + 1].name) > 0) need_swap = 1;\n            if (need_swap) {\n                Student tmp = arr[j];\n                arr[j] = arr[j + 1];\n                arr[j + 1] = tmp;\n            }\n        }\n    }\n    for (int i = 0; i < n; i++) {\n        printf(\"%s %d\\n\", arr[i].name, arr[i].score);\n    }\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "3\nBob 85\nAlice 92\nCindy 85\n",
+            "expected": "Alice 92\nBob 85\nCindy 85"
+          },
+          {
+            "input": "2\nTom 70\nJerry 70\n",
+            "expected": "Jerry 70\nTom 70"
+          },
+          {
+            "input": "1\nLin 100\n",
+            "expected": "Lin 100"
+          }
+        ]
+      },
+      {
+        "title": "复数结构体加减乘运算",
+        "knowledge_point": "结构体",
+        "difficulty": 4,
+        "time_limit_min": 25,
+        "source_note": "教材习题改编",
+        "statement": "输入两个复数的整数实部与虚部 a b c d，使用结构体实现复数加法与乘法，输出两行结果：第一行和的实部与虚部，第二行积的实部与虚部。",
+        "reference_code": "#include <stdio.h>\n\ntypedef struct {\n    int re;\n    int im;\n} Complex;\n\nComplex c_add(Complex x, Complex y) {\n    Complex r = {x.re + y.re, x.im + y.im};\n    return r;\n}\n\nComplex c_mul(Complex x, Complex y) {\n    Complex r = {x.re * y.re - x.im * y.im, x.re * y.im + x.im * y.re};\n    return r;\n}\n\nint main(void) {\n    Complex x, y;\n    if (scanf(\"%d %d %d %d\", &x.re, &x.im, &y.re, &y.im) != 4) return 0;\n    Complex s = c_add(x, y);\n    Complex p = c_mul(x, y);\n    printf(\"%d %d\\n%d %d\\n\", s.re, s.im, p.re, p.im);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "1 2 3 4\n",
+            "expected": "4 6\n-5 10"
+          },
+          {
+            "input": "2 -1 2 1\n",
+            "expected": "4 0\n5 0"
+          },
+          {
+            "input": "0 1 0 1\n",
+            "expected": "0 2\n-1 0"
+          }
+        ]
+      },
+      {
+        "title": "动态数组扩容与去重输出",
+        "knowledge_point": "动态内存",
+        "difficulty": 4,
+        "time_limit_min": 30,
+        "source_note": "教材习题改编",
+        "statement": "输入整数个数 n（1<=n<=200）和 n 个整数，使用 malloc/realloc 动态存储并按首次出现顺序去重后输出，结束前释放内存。",
+        "reference_code": "#include <stdio.h>\n#include <stdlib.h>\n\n/* 动态内存扩容并保序去重 */\nint main(void) {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    int cap = 4, len = 0;\n    int *buf = (int *)malloc(sizeof(int) * cap);\n    if (!buf) return 1;\n    for (int i = 0; i < n; i++) {\n        int val, dup = 0;\n        scanf(\"%d\", &val);\n        for (int j = 0; j < len; j++) {\n            if (buf[j] == val) { dup = 1; break; }\n        }\n        if (!dup) {\n            if (len == cap) {\n                cap *= 2;\n                buf = (int *)realloc(buf, sizeof(int) * cap);\n            }\n            buf[len++] = val;\n        }\n    }\n    for (int i = 0; i < len; i++) {\n        if (i > 0) putchar(' ');\n        printf(\"%d\", buf[i]);\n    }\n    putchar('\\n');\n    free(buf);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "6\n3 1 3 2 1 4\n",
+            "expected": "3 1 2 4"
+          },
+          {
+            "input": "4\n5 5 5 5\n",
+            "expected": "5"
+          },
+          {
+            "input": "3\n9 8 7\n",
+            "expected": "9 8 7"
+          }
+        ]
+      },
+      {
+        "title": "动态二维矩阵行和最大行查找",
+        "knowledge_point": "动态内存",
+        "difficulty": 5,
+        "time_limit_min": 35,
+        "source_note": "教材习题改编",
+        "statement": "输入行数 r、列数 c（1<=r,c<=50）和 r×c 个整数，使用指针数组 malloc 动态分配二维矩阵，找出元素和最大的行号（从 1 开始）及该行元素和，释放全部内存。",
+        "reference_code": "#include <stdio.h>\n#include <stdlib.h>\n\n/* 动态二维数组计算最大行和 */\nint main(void) {\n    int r, c;\n    if (scanf(\"%d %d\", &r, &c) != 2) return 0;\n    int **mat = (int **)malloc(sizeof(int *) * r);\n    for (int i = 0; i < r; i++) {\n        mat[i] = (int *)malloc(sizeof(int) * c);\n        for (int j = 0; j < c; j++) scanf(\"%d\", &mat[i][j]);\n    }\n    int best_row = 1;\n    long long best_sum = 0;\n    for (int i = 0; i < r; i++) {\n        long long row_sum = 0;\n        for (int j = 0; j < c; j++) row_sum += mat[i][j];\n        if (i == 0 || row_sum > best_sum) {\n            best_sum = row_sum;\n            best_row = i + 1;\n        }\n    }\n    printf(\"%d %lld\\n\", best_row, best_sum);\n    for (int i = 0; i < r; i++) free(mat[i]);\n    free(mat);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "3 3\n1 2 3\n9 1 1\n4 4 2\n",
+            "expected": "2 11"
+          },
+          {
+            "input": "2 2\n-5 -1\n-2 -2\n",
+            "expected": "2 -4"
+          },
+          {
+            "input": "1 4\n2 4 6 8\n",
+            "expected": "1 20"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "algorithms",
+    "name": "算法设计与分析",
+    "description": "面向大二/竞赛进阶的贪心、分治、双指针、搜索与动态规划专项训练",
+    "knowledge_points": [
+      "枚举与模拟",
+      "贪心",
+      "二分与双指针",
+      "分治",
+      "回溯搜索",
+      "图论搜索",
+      "线性DP",
+      "背包与区间DP"
+    ],
+    "pointer_kps": [
+      "分治",
+      "回溯搜索",
+      "图论搜索"
+    ],
+    "prerequisites": {
+      "枚举与模拟": [],
+      "贪心": [
+        "枚举与模拟"
+      ],
+      "二分与双指针": [
+        "枚举与模拟"
+      ],
+      "分治": [
+        "二分与双指针"
+      ],
+      "回溯搜索": [
+        "枚举与模拟",
+        "分治"
+      ],
+      "图论搜索": [
+        "枚举与模拟",
+        "回溯搜索"
+      ],
+      "线性DP": [
+        "贪心",
+        "分治"
+      ],
+      "背包与区间DP": [
+        "线性DP"
+      ]
+    },
+    "questions": [
+      {
+        "title": "约瑟夫环最后幸存者模拟",
+        "knowledge_point": "枚举与模拟",
+        "difficulty": 2,
+        "time_limit_min": 20,
+        "source_note": "教材习题改编",
+        "statement": "n 个人（编号 1..n，1<=n<=1000）围成一圈，从 1 号开始报数，每次数到 k（1<=k<=1000）的人出列。输出最后剩下的那个人编号。",
+        "reference_code": "#include <stdio.h>\n\n/* 约瑟夫环递推求解最后幸存者 */\nint main(void) {\n    int n, k;\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n    int ans = 0;\n    for (int i = 2; i <= n; i++) {\n        ans = (ans + k) % i;\n    }\n    printf(\"%d\\n\", ans + 1);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "5 2\n",
+            "expected": "3"
+          },
+          {
+            "input": "7 3\n",
+            "expected": "4"
+          },
+          {
+            "input": "1 5\n",
+            "expected": "1"
+          }
+        ]
+      },
+      {
+        "title": "前缀和区间查询",
+        "knowledge_point": "枚举与模拟",
+        "difficulty": 1,
+        "time_limit_min": 15,
+        "source_note": "教材习题改编",
+        "statement": "输入数组长度 n（1<=n<=1000）和查询次数 q，随后 n 个整数，接下来 q 行每行给出区间 [l, r]（1-indexed）。使用前缀和输出每次查询的区间元素和。",
+        "reference_code": "#include <stdio.h>\n\n/* 一维前缀和 O(1) 区间求和 */\nint main(void) {\n    int n, q;\n    long long pre[1005] = {0};\n    if (scanf(\"%d %d\", &n, &q) != 2) return 0;\n    for (int i = 1; i <= n; i++) {\n        long long x;\n        scanf(\"%lld\", &x);\n        pre[i] = pre[i - 1] + x;\n    }\n    for (int i = 0; i < q; i++) {\n        int l, r;\n        scanf(\"%d %d\", &l, &r);\n        printf(\"%lld\\n\", pre[r] - pre[l - 1]);\n    }\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "5 2\n1 2 3 4 5\n1 3\n2 5\n",
+            "expected": "6\n14"
+          },
+          {
+            "input": "3 1\n10 -3 7\n1 3\n",
+            "expected": "14"
+          },
+          {
+            "input": "4 2\n5 5 5 5\n2 2\n1 4\n",
+            "expected": "5\n20"
+          }
+        ]
+      },
+      {
+        "title": "活动选择最大不重叠区间数",
+        "knowledge_point": "贪心",
+        "difficulty": 3,
+        "time_limit_min": 25,
+        "source_note": "教材习题改编",
+        "statement": "输入 n 个活动（1<=n<=100），每行给出开始时间 s 和结束时间 e（s<e）。求最多能安排多少个互不重叠的活动（前一个结束时间 <= 下一个开始时间视为不重叠）。",
+        "reference_code": "#include <stdio.h>\n\ntypedef struct { int s, e; } Interval;\n\n/* 按结束时间升序贪心选择不重叠区间 */\nint main(void) {\n    int n;\n    Interval a[105];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d %d\", &a[i].s, &a[i].e);\n    for (int i = 0; i < n - 1; i++) {\n        for (int j = 0; j < n - 1 - i; j++) {\n            if (a[j].e > a[j + 1].e) {\n                Interval t = a[j]; a[j] = a[j + 1]; a[j + 1] = t;\n            }\n        }\n    }\n    int count = 0, last_end = -1000000000;\n    for (int i = 0; i < n; i++) {\n        if (a[i].s >= last_end) {\n            count++;\n            last_end = a[i].e;\n        }\n    }\n    printf(\"%d\\n\", count);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "4\n1 3\n2 4\n3 5\n0 6\n",
+            "expected": "2"
+          },
+          {
+            "input": "3\n1 2\n2 3\n3 4\n",
+            "expected": "3"
+          },
+          {
+            "input": "3\n1 10\n2 3\n4 5\n",
+            "expected": "2"
+          }
+        ]
+      },
+      {
+        "title": "跳跃游戏能否到达终点",
+        "knowledge_point": "贪心",
+        "difficulty": 2,
+        "time_limit_min": 20,
+        "source_note": "教材习题改编",
+        "statement": "输入长度 n（1<=n<=1000）及 n 个非负整数，每个数表示在该位置最大可跳跃步数。从下标 0 出发，判断能否到达最后一个下标，能输出 YES，否则输出 NO。",
+        "reference_code": "#include <stdio.h>\n\n/* 维护最远可达下标的贪心算法 */\nint main(void) {\n    int n, reach = 0;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) {\n        int jump;\n        scanf(\"%d\", &jump);\n        if (i <= reach && i + jump > reach) reach = i + jump;\n    }\n    printf(\"%s\\n\", reach >= n - 1 ? \"YES\" : \"NO\");\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "5\n2 3 1 1 4\n",
+            "expected": "YES"
+          },
+          {
+            "input": "5\n3 2 1 0 4\n",
+            "expected": "NO"
+          },
+          {
+            "input": "1\n0\n",
+            "expected": "YES"
+          }
+        ]
+      },
+      {
+        "title": "有序数组两数之和双指针",
+        "knowledge_point": "二分与双指针",
+        "difficulty": 2,
+        "time_limit_min": 20,
+        "source_note": "教材习题改编",
+        "statement": "输入升序数组长度 n（2<=n<=1000）、n 个整数与目标值 target。使用双指针统计满足 a[i]+a[j]==target（i<j）的下标对总数。",
+        "reference_code": "#include <stdio.h>\n\n/* 对撞双指针统计两数之和等于 target 的配对数（元素互异） */\nint main(void) {\n    int n, target, a[1005];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    scanf(\"%d\", &target);\n    int left = 0, right = n - 1, pairs = 0;\n    while (left < right) {\n        int sum = a[left] + a[right];\n        if (sum == target) { pairs++; left++; right--; }\n        else if (sum < target) left++;\n        else right--;\n    }\n    printf(\"%d\\n\", pairs);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "6\n1 2 3 4 5 6\n7\n",
+            "expected": "3"
+          },
+          {
+            "input": "4\n1 3 5 9\n10\n",
+            "expected": "1"
+          },
+          {
+            "input": "4\n2 4 6 8\n20\n",
+            "expected": "0"
+          }
+        ]
+      },
+      {
+        "title": "二分答案切绳子最大长度",
+        "knowledge_point": "二分与双指针",
+        "difficulty": 3,
+        "time_limit_min": 30,
+        "source_note": "教材习题改编",
+        "statement": "有 n 根绳子（1<=n<=1000），需要切出至少 k 段等长整数绳子。输入 n、k 和各绳子整数长度，求每段绳子的最大整数长度（切不出输出 0）。",
+        "reference_code": "#include <stdio.h>\n\n/* 二分答案求最大可行绳长 */\nint main(void) {\n    int n, k, len[1005], max_len = 0;\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &len[i]);\n        if (len[i] > max_len) max_len = len[i];\n    }\n    int left = 1, right = max_len, ans = 0;\n    while (left <= right) {\n        int mid = left + (right - left) / 2;\n        long long pieces = 0;\n        for (int i = 0; i < n; i++) pieces += len[i] / mid;\n        if (pieces >= k) { ans = mid; left = mid + 1; }\n        else right = mid - 1;\n    }\n    printf(\"%d\\n\", ans);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "4 11\n802 743 457 539\n",
+            "expected": "200"
+          },
+          {
+            "input": "2 5\n10 10\n",
+            "expected": "3"
+          },
+          {
+            "input": "2 10\n2 3\n",
+            "expected": "0"
+          }
+        ]
+      },
+      {
+        "title": "快速幂取模算法",
+        "knowledge_point": "分治",
+        "difficulty": 2,
+        "time_limit_min": 20,
+        "source_note": "教材习题改编",
+        "statement": "输入三个非负整数 a、b、m（1<=m<=1000000000），使用二分快速幂计算 (a^b) % m。",
+        "reference_code": "#include <stdio.h>\n\n/* 分治快速幂取模 */\nint main(void) {\n    long long a, b, m;\n    if (scanf(\"%lld %lld %lld\", &a, &b, &m) != 3) return 0;\n    long long res = 1 % m;\n    a %= m;\n    while (b > 0) {\n        if (b & 1) res = (res * a) % m;\n        a = (a * a) % m;\n        b >>= 1;\n    }\n    printf(\"%lld\\n\", res);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "2 10 1000\n",
+            "expected": "24"
+          },
+          {
+            "input": "3 5 7\n",
+            "expected": "5"
+          },
+          {
+            "input": "5 0 13\n",
+            "expected": "1"
+          }
+        ]
+      },
+      {
+        "title": "分治求第k小元素",
+        "knowledge_point": "分治",
+        "difficulty": 4,
+        "time_limit_min": 30,
+        "source_note": "教材习题改编",
+        "statement": "输入长度 n（1<=n<=1000）和 k（1<=k<=n），再输入 n 个整数，使用快速选择分治算法输出第 k 小的元素。",
+        "reference_code": "#include <stdio.h>\n\n/* 快速选择算法查找第 k 小元素 */\nint quick_select(int a[], int l, int r, int k) {\n    if (l == r) return a[l];\n    int pivot = a[(l + r) / 2];\n    int i = l, j = r;\n    while (i <= j) {\n        while (a[i] < pivot) i++;\n        while (a[j] > pivot) j--;\n        if (i <= j) {\n            int t = a[i]; a[i] = a[j]; a[j] = t;\n            i++; j--;\n        }\n    }\n    if (k <= j) return quick_select(a, l, j, k);\n    if (k >= i) return quick_select(a, i, r, k);\n    return a[k];\n}\n\nint main(void) {\n    int n, k, a[1005];\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    printf(\"%d\\n\", quick_select(a, 0, n - 1, k - 1));\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "6 3\n7 10 4 3 20 15\n",
+            "expected": "7"
+          },
+          {
+            "input": "5 1\n9 2 8 1 6\n",
+            "expected": "1"
+          },
+          {
+            "input": "4 4\n5 2 9 4\n",
+            "expected": "9"
+          }
+        ]
+      },
+      {
+        "title": "N皇后问题合法解计数",
+        "knowledge_point": "回溯搜索",
+        "difficulty": 4,
+        "time_limit_min": 35,
+        "source_note": "教材习题改编",
+        "statement": "输入棋盘规模 n（1<=n<=10），使用回溯法计算 n×n 棋盘上互不攻击放置 n 个皇后的合法方案总数。",
+        "reference_code": "#include <stdio.h>\n\nstatic int n_size, solutions = 0;\nstatic int col_used[15], d1_used[30], d2_used[30];\n\n/* 回溯逐行放置皇后 */\nvoid dfs(int row) {\n    if (row == n_size) { solutions++; return; }\n    for (int c = 0; c < n_size; c++) {\n        int d1 = row - c + n_size;\n        int d2 = row + c;\n        if (!col_used[c] && !d1_used[d1] && !d2_used[d2]) {\n            col_used[c] = d1_used[d1] = d2_used[d2] = 1;\n            dfs(row + 1);\n            col_used[c] = d1_used[d1] = d2_used[d2] = 0;\n        }\n    }\n}\n\nint main(void) {\n    if (scanf(\"%d\", &n_size) != 1) return 0;\n    solutions = 0;\n    dfs(0);\n    printf(\"%d\\n\", solutions);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "4\n",
+            "expected": "2"
+          },
+          {
+            "input": "8\n",
+            "expected": "92"
+          },
+          {
+            "input": "1\n",
+            "expected": "1"
+          }
+        ]
+      },
+      {
+        "title": "子集和等于目标值方案数",
+        "knowledge_point": "回溯搜索",
+        "difficulty": 3,
+        "time_limit_min": 30,
+        "source_note": "教材习题改编",
+        "statement": "输入正整数个数 n（1<=n<=20）和目标和 target，再输入 n 个正整数。用回溯法统计和恰好等于 target 的子集个数。",
+        "reference_code": "#include <stdio.h>\n\nstatic int n_cnt, target_sum, nums[25], ans_cnt = 0;\n\n/* 剪枝回溯统计子集和方案数 */\nvoid search(int idx, int cur) {\n    if (cur == target_sum) { ans_cnt++; return; }\n    if (idx == n_cnt || cur > target_sum) return;\n    search(idx + 1, cur + nums[idx]);\n    search(idx + 1, cur);\n}\n\nint main(void) {\n    if (scanf(\"%d %d\", &n_cnt, &target_sum) != 2) return 0;\n    for (int i = 0; i < n_cnt; i++) scanf(\"%d\", &nums[i]);\n    ans_cnt = 0;\n    search(0, 0);\n    printf(\"%d\\n\", ans_cnt);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "4 5\n1 2 3 4\n",
+            "expected": "2"
+          },
+          {
+            "input": "5 10\n2 3 5 7 8\n",
+            "expected": "3"
+          },
+          {
+            "input": "3 10\n1 2 3\n",
+            "expected": "0"
+          }
+        ]
+      },
+      {
+        "title": "迷宫最短步数BFS",
+        "knowledge_point": "图论搜索",
+        "difficulty": 3,
+        "time_limit_min": 30,
+        "source_note": "教材习题改编",
+        "statement": "输入 r×c 迷宫（1<=r,c<=30），0 表示空地，1 表示墙。求从左上角 (0,0) 到右下角 (r-1,c-1) 上下左右移动的最短步数，不可达输出 -1。",
+        "reference_code": "#include <stdio.h>\n\n/* 队列 BFS 求解网格最短路 */\nint main(void) {\n    int r, c, g[35][35], dist[35][35];\n    int qx[1200], qy[1200];\n    if (scanf(\"%d %d\", &r, &c) != 2) return 0;\n    for (int i = 0; i < r; i++) {\n        for (int j = 0; j < c; j++) {\n            scanf(\"%d\", &g[i][j]);\n            dist[i][j] = -1;\n        }\n    }\n    if (g[0][0] == 1 || g[r - 1][c - 1] == 1) {\n        printf(\"-1\\n\");\n        return 0;\n    }\n    int dx[4] = {-1, 1, 0, 0}, dy[4] = {0, 0, -1, 1};\n    int head = 0, tail = 0;\n    qx[tail] = 0; qy[tail++] = 0;\n    dist[0][0] = 0;\n    while (head < tail) {\n        int x = qx[head], y = qy[head++];\n        for (int d = 0; d < 4; d++) {\n            int nx = x + dx[d], ny = y + dy[d];\n            if (nx >= 0 && nx < r && ny >= 0 && ny < c && g[nx][ny] == 0 && dist[nx][ny] == -1) {\n                dist[nx][ny] = dist[x][y] + 1;\n                qx[tail] = nx; qy[tail++] = ny;\n            }\n        }\n    }\n    printf(\"%d\\n\", dist[r - 1][c - 1]);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "3 3\n0 0 0\n1 1 0\n0 0 0\n",
+            "expected": "4"
+          },
+          {
+            "input": "3 3\n0 1 0\n1 1 0\n0 0 0\n",
+            "expected": "-1"
+          },
+          {
+            "input": "1 1\n0\n",
+            "expected": "0"
+          }
+        ]
+      },
+      {
+        "title": "网格岛屿数量统计DFS",
+        "knowledge_point": "图论搜索",
+        "difficulty": 4,
+        "time_limit_min": 30,
+        "source_note": "教材习题改编",
+        "statement": "输入 r×c 的 0/1 网格（1<=r,c<=30），1 表示陆地，0 表示水域，上下左右相连的陆地构成一座岛屿。输出岛屿总数。",
+        "reference_code": "#include <stdio.h>\n\nstatic int rows, cols, grid[35][35];\n\nvoid flood(int x, int y) {\n    if (x < 0 || x >= rows || y < 0 || y >= cols || grid[x][y] == 0) return;\n    grid[x][y] = 0;\n    flood(x - 1, y);\n    flood(x + 1, y);\n    flood(x, y - 1);\n    flood(x, y + 1);\n}\n\nint main(void) {\n    if (scanf(\"%d %d\", &rows, &cols) != 2) return 0;\n    for (int i = 0; i < rows; i++) {\n        for (int j = 0; j < cols; j++) scanf(\"%d\", &grid[i][j]);\n    }\n    int islands = 0;\n    for (int i = 0; i < rows; i++) {\n        for (int j = 0; j < cols; j++) {\n            if (grid[i][j] == 1) { islands++; flood(i, j); }\n        }\n    }\n    printf(\"%d\\n\", islands);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "3 4\n1 1 0 0\n1 0 0 1\n0 0 1 1\n",
+            "expected": "2"
+          },
+          {
+            "input": "2 2\n0 0\n0 0\n",
+            "expected": "0"
+          },
+          {
+            "input": "2 3\n1 0 1\n0 1 0\n",
+            "expected": "3"
+          }
+        ]
+      },
+      {
+        "title": "最长上升子序列LIS长度",
+        "knowledge_point": "线性DP",
+        "difficulty": 4,
+        "time_limit_min": 30,
+        "source_note": "教材习题改编",
+        "statement": "输入长度 n（1<=n<=1000）及 n 个整数，求严格最长上升子序列（LIS）的长度。",
+        "reference_code": "#include <stdio.h>\n\n/* O(n^2) 线性动态规划求解 LIS */\nint main(void) {\n    int n, a[1005], dp[1005];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    int best = 0;\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n        dp[i] = 1;\n        for (int j = 0; j < i; j++) {\n            if (a[j] < a[i] && dp[j] + 1 > dp[i]) dp[i] = dp[j] + 1;\n        }\n        if (dp[i] > best) best = dp[i];\n    }\n    printf(\"%d\\n\", best);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "8\n10 9 2 5 3 7 101 18\n",
+            "expected": "4"
+          },
+          {
+            "input": "5\n5 4 3 2 1\n",
+            "expected": "1"
+          },
+          {
+            "input": "5\n1 2 3 4 5\n",
+            "expected": "5"
+          }
+        ]
+      },
+      {
+        "title": "爬楼梯与最小花费DP",
+        "knowledge_point": "线性DP",
+        "difficulty": 3,
+        "time_limit_min": 25,
+        "source_note": "教材习题改编",
+        "statement": "输入楼梯阶数 n（2<=n<=1000）及每级台阶的体能花费 cost[0..n-1]。每次可爬 1 或 2 阶，可从 0 或 1 阶起步，求到达楼顶（下标 n）的最小总花费。",
+        "reference_code": "#include <stdio.h>\n\n/* 线性 DP 计算最小爬楼梯花费 */\nint main(void) {\n    int n, cost[1005], dp[1005];\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 0; i < n; i++) scanf(\"%d\", &cost[i]);\n    dp[0] = 0;\n    dp[1] = 0;\n    for (int i = 2; i <= n; i++) {\n        int c1 = dp[i - 1] + cost[i - 1];\n        int c2 = dp[i - 2] + cost[i - 2];\n        dp[i] = c1 < c2 ? c1 : c2;\n    }\n    printf(\"%d\\n\", dp[n]);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "3\n10 15 20\n",
+            "expected": "15"
+          },
+          {
+            "input": "10\n1 100 1 1 1 100 1 1 100 1\n",
+            "expected": "6"
+          },
+          {
+            "input": "2\n5 3\n",
+            "expected": "3"
+          }
+        ]
+      },
+      {
+        "title": "0-1背包最大价值",
+        "knowledge_point": "背包与区间DP",
+        "difficulty": 4,
+        "time_limit_min": 35,
+        "source_note": "教材习题改编",
+        "statement": "输入物品数 n（1<=n<=100）和背包容量 W（1<=W<=1000），随后 n 行每行输入物品重量 w 和价值 v。输出不超过容量 W 时可装入的最大总价值。",
+        "reference_code": "#include <stdio.h>\n\n/* 一维滚动数组求解 0-1 背包 */\nint main(void) {\n    int n, cap, dp[1005] = {0};\n    if (scanf(\"%d %d\", &n, &cap) != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        int w, v;\n        scanf(\"%d %d\", &w, &v);\n        for (int j = cap; j >= w; j--) {\n            if (dp[j - w] + v > dp[j]) dp[j] = dp[j - w] + v;\n        }\n    }\n    printf(\"%d\\n\", dp[cap]);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "4 5\n1 2\n2 4\n3 4\n4 5\n",
+            "expected": "8"
+          },
+          {
+            "input": "3 4\n4 5\n3 4\n2 3\n",
+            "expected": "5"
+          },
+          {
+            "input": "3 10\n3 6\n4 7\n5 9\n",
+            "expected": "16"
+          }
+        ]
+      },
+      {
+        "title": "石子合并最小代价区间DP",
+        "knowledge_point": "背包与区间DP",
+        "difficulty": 5,
+        "time_limit_min": 40,
+        "source_note": "教材习题改编",
+        "statement": "有 n 堆石子排成一排（1<=n<=100），每次只能合并相邻两堆，代价为两堆石子数之和。输入 n 与每堆石子数，求合并成一堆的最小总代价。",
+        "reference_code": "#include <stdio.h>\n\n#define INF 1000000000\n\n/* 经典链式区间 DP 求石子合并最小代价 */\nint main(void) {\n    int n, pre[105] = {0}, dp[105][105] = {0};\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 1; i <= n; i++) {\n        int x;\n        scanf(\"%d\", &x);\n        pre[i] = pre[i - 1] + x;\n    }\n    for (int len = 2; len <= n; len++) {\n        for (int l = 1; l + len - 1 <= n; l++) {\n            int r = l + len - 1;\n            dp[l][r] = INF;\n            int cost = pre[r] - pre[l - 1];\n            for (int k = l; k < r; k++) {\n                int cand = dp[l][k] + dp[k + 1][r] + cost;\n                if (cand < dp[l][r]) dp[l][r] = cand;\n            }\n        }\n    }\n    printf(\"%d\\n\", dp[1][n]);\n    return 0;\n}\n",
+        "testcases": [
+          {
+            "input": "4\n1 3 5 2\n",
+            "expected": "22"
+          },
+          {
+            "input": "3\n4 1 2\n",
+            "expected": "10"
+          },
+          {
+            "input": "1\n9\n",
+            "expected": "0"
+          }
+        ]
+      }
+    ]
+  }
+]
