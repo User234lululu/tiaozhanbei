@@ -404,7 +404,12 @@
     }
   }
 
-  document.getElementById("btn-load-sample").addEventListener("click", async () => {
+  const loadSampleBtn = document.getElementById("btn-load-sample");
+  loadSampleBtn.addEventListener("click", async () => {
+    if (loadSampleBtn.disabled) return;
+    loadSampleBtn.disabled = true;
+    const origText = loadSampleBtn.textContent;
+    loadSampleBtn.textContent = "载入中...";
     try {
       await api("/api/sample/load", { method: "POST" });
       await refreshStatus();
@@ -412,6 +417,9 @@
       renderCurrentRoute();
     } catch (e) {
       toast("载入示例数据失败：" + e.message, "error");
+    } finally {
+      loadSampleBtn.disabled = false;
+      loadSampleBtn.textContent = origText;
     }
   });
 
@@ -1616,7 +1624,10 @@
 
   // ---------- P3: Records List (§4.1.4 & §7.4) ----------
 
+  let _recordsReqSeq = 0;
+
   async function renderRecords() {
+    const reqId = ++_recordsReqSeq;
     const container = document.getElementById("page-container");
     const r = STATE.records;
     const qs = new URLSearchParams({
@@ -1632,6 +1643,7 @@
     if (r.onlySample) qs.set("only_sample", "true");
 
     const data = await api("/api/sessions?" + qs.toString());
+    if (reqId !== _recordsReqSeq || STATE.currentPage !== "records") return;
     const kps = (STATE.status && STATE.status.knowledge_points) || [];
 
     const sortArrow = (col) =>
@@ -2457,13 +2469,20 @@
 
   // ---------- P5: Growth Trajectory (§4.5 & §7.6) ----------
 
+  let _trajReqSeq = 0;
+
   async function renderTrajectory() {
+    const reqId = ++_trajReqSeq;
     const container = document.getElementById("page-container");
     const tr = STATE.traj;
     const data = await api(`/api/trajectory?range_filter=${encodeURIComponent(tr.range)}`);
+    if (reqId !== _trajReqSeq || STATE.currentPage !== "trajectory") return;
+
+    disposeCharts();
     const weeks = (data.trajectory && data.trajectory.weeks) || [];
     const milestones = (data.trajectory && data.trajectory.milestones) || [];
     const snaps = data.snapshots || [];
+    const curRadar = data.current_radar;
 
     const snapOpts = snaps
       .map(
@@ -2472,39 +2491,10 @@
       )
       .join("");
 
-    const selectedSnap = snaps.find((s) => String(s.id) === String(tr.compareSnapId));
-    const curRadar = data.current_radar;
-
-    let compareHtml = "";
-    if (selectedSnap && curRadar) {
-      const axes = curRadar.axes || [];
-      compareHtml = `
-        <div class="card" style="margin-top:16px;">
-          <div class="card-title">
-            <span>快照对比（不可变历史快照 vs 当前水平）</span>
-            <span class="card-sub">快照时间：${esc(selectedSnap.created_ts)}</span>
-          </div>
-          <table class="data-table">
-            <thead><tr><th>能力维度</th><th>快照分值（${esc(selectedSnap.period_start)}）</th><th>当前分值</th><th>变化</th></tr></thead>
-            <tbody>
-              ${axes
-                .map((ax) => {
-                  const oldV = selectedSnap.radar ? selectedSnap.radar[ax] : null;
-                  const newV = curRadar.ready && curRadar.scores ? curRadar.scores[ax] : null;
-                  const diff = oldV != null && newV != null ? (newV - oldV).toFixed(1) : "—";
-                  const diffStr = diff !== "—" && Number(diff) > 0 ? `+${diff}` : diff;
-                  return `<tr><td>${esc(ax)}</td><td>${formatNum(oldV)}</td><td>${formatNum(newV)}</td><td>${diffStr}</td></tr>`;
-                })
-                .join("")}
-            </tbody>
-          </table>
-        </div>`;
-    }
-
     container.innerHTML = `
       <div class="card">
         <div class="toolbar">
-          <div class="tabs">
+          <div class="tabs" id="traj-tabs">
             <button class="tab-btn ${tr.tab === "pass" ? "active" : ""}" data-tab="pass">通过率趋势</button>
             <button class="tab-btn ${tr.tab === "duration" ? "active" : ""}" data-tab="duration">耗时趋势</button>
             <button class="tab-btn ${tr.tab === "radar" ? "active" : ""}" data-tab="radar">能力趋势</button>
@@ -2536,119 +2526,162 @@
             : ""
         }
       </div>
-      ${compareHtml}
+      <div id="traj-compare-wrap"></div>
     `;
 
     const chartDom = document.getElementById("traj-chart");
-    if (weeks.length) {
-      const chart = initChart(chartDom);
-      if (chart) {
-        const xLabels = weeks.map((w) => `${w.label}\n(${w.date_span})`);
-        let option;
-        if (tr.tab === "pass") {
-          const msData = milestones.map((m) => ({
-            name: m.reason,
-            coord: [m.week_index, m.value_dwr],
-            value: m.week_label,
-            itemStyle: { color: "#2F3B4A" },
-          }));
-          option = {
-            tooltip: {
-              trigger: "axis",
-              formatter: (ps) => {
-                const idx = ps[0].dataIndex;
-                const w = weeks[idx];
-                const ms = milestones.filter((m) => m.week_index === idx);
-                let s = `<strong>${w.label}（${w.date_span}）</strong><br/>难度加权通过率 DWR：${w.avg_dwr}<br/>原始平均通过率：${formatPct(w.avg_pass_rate)}<br/>当周记录数：${w.count} 次`;
-                if (ms.length) s += `<br/>里程碑：${ms.map((x) => esc(x.reason)).join("；")}`;
-                return s;
-              },
-            },
-            legend: { top: 0, textStyle: { fontSize: 12 } },
-            grid: { left: 52, right: 24, top: 38, bottom: 44 },
-            xAxis: { type: "category", data: xLabels },
-            yAxis: { type: "value", min: 0, max: 1 },
-            series: [
-              {
-                name: "周均难度加权通过率（DWR）",
-                type: "line",
-                symbol: "circle",
-                symbolSize: 7,
-                lineStyle: { color: "#2F3B4A", width: 2 },
-                itemStyle: { color: "#2F3B4A" },
-                data: weeks.map((w) => w.avg_dwr),
-                markPoint: {
-                  symbol: "circle",
-                  symbolSize: 13,
-                  label: { show: false },
-                  data: msData,
-                },
-              },
-              {
-                name: "周均原始通过率",
-                type: "line",
-                symbol: "circle",
-                symbolSize: 5,
-                lineStyle: { color: "#6B7B8C", width: 1.5, type: "dashed" },
-                itemStyle: { color: "#6B7B8C" },
-                data: weeks.map((w) => w.avg_pass_rate),
-              },
-            ],
-          };
-        } else if (tr.tab === "duration") {
-          option = {
-            tooltip: {
-              trigger: "axis",
-              formatter: (ps) => {
-                const w = weeks[ps[0].dataIndex];
-                return `<strong>${w.label}（${w.date_span}）</strong><br/>中位耗时：${w.median_duration_min == null ? "—" : w.median_duration_min + " 分钟"}<br/>当周记录数：${w.count} 次`;
-              },
-            },
-            grid: { left: 52, right: 24, top: 30, bottom: 44 },
-            xAxis: { type: "category", data: xLabels },
-            yAxis: { type: "value", name: "分钟" },
-            series: [
-              {
-                name: "周中位耗时（分钟）",
-                type: "line",
-                symbol: "circle",
-                symbolSize: 7,
-                lineStyle: { color: "#2F3B4A", width: 2 },
-                itemStyle: { color: "#2F3B4A" },
-                data: weeks.map((w) => w.median_duration_min),
-              },
-            ],
-          };
-        } else {
-          const axes = STATE.status.radar_axes;
-          const colors = ["#2F3B4A", "#5A6E85", "#6F8B7A", "#8C9E6F", "#A5766B", "#8A7A96"];
-          option = {
-            tooltip: { trigger: "axis" },
-            legend: { top: 0, textStyle: { fontSize: 12 } },
-            grid: { left: 52, right: 24, top: 38, bottom: 44 },
-            xAxis: { type: "category", data: xLabels },
-            yAxis: { type: "value", min: 0, max: 100 },
-            series: axes.map((ax, i) => ({
-              name: ax,
-              type: "line",
-              symbol: "circle",
-              symbolSize: 5,
-              lineStyle: { color: colors[i % colors.length], width: 1.8 },
-              itemStyle: { color: colors[i % colors.length] },
-              data: weeks.map((w) => (w.radar_scores ? w.radar_scores[ax] : null)),
-            })),
-          };
-        }
-        chart.setOption(option);
-      }
-    } else {
+    const compareWrap = document.getElementById("traj-compare-wrap");
+    const trajChart = weeks.length ? initChart(chartDom) : null;
+    if (!weeks.length) {
       chartDom.innerHTML = `<div class="empty-state" style="padding-top:130px;">暂无足够周度数据生成成长轨迹</div>`;
     }
 
-    container.querySelectorAll(".tab-btn").forEach((btn) => {
+    function updateTrajChart(animate) {
+      if (!trajChart || !weeks.length) return;
+      const xLabels = weeks.map((w) => `${w.label}\n(${w.date_span})`);
+      let option;
+      if (tr.tab === "pass") {
+        const msData = milestones.map((m) => ({
+          name: m.reason,
+          coord: [m.week_index, m.value_dwr],
+          value: m.week_label,
+          itemStyle: { color: "#2F3B4A" },
+        }));
+        option = {
+          animation: animate,
+          tooltip: {
+            trigger: "axis",
+            formatter: (ps) => {
+              const idx = ps[0].dataIndex;
+              const w = weeks[idx];
+              const ms = milestones.filter((m) => m.week_index === idx);
+              let s = `<strong>${w.label}（${w.date_span}）</strong><br/>难度加权通过率 DWR：${w.avg_dwr}<br/>原始平均通过率：${formatPct(w.avg_pass_rate)}<br/>当周记录数：${w.count} 次`;
+              if (ms.length) s += `<br/>里程碑：${ms.map((x) => esc(x.reason)).join("；")}`;
+              return s;
+            },
+          },
+          legend: { top: 0, textStyle: { fontSize: 12 } },
+          grid: { left: 52, right: 24, top: 38, bottom: 44 },
+          xAxis: { type: "category", data: xLabels },
+          yAxis: { type: "value", min: 0, max: 1 },
+          series: [
+            {
+              name: "周均难度加权通过率（DWR）",
+              type: "line",
+              symbol: "circle",
+              symbolSize: 7,
+              lineStyle: { color: "#2F3B4A", width: 2 },
+              itemStyle: { color: "#2F3B4A" },
+              data: weeks.map((w) => w.avg_dwr),
+              markPoint: {
+                animation: false,
+                symbol: "circle",
+                symbolSize: 13,
+                label: { show: false },
+                data: msData,
+              },
+            },
+            {
+              name: "周均原始通过率",
+              type: "line",
+              symbol: "circle",
+              symbolSize: 5,
+              lineStyle: { color: "#6B7B8C", width: 1.5, type: "dashed" },
+              itemStyle: { color: "#6B7B8C" },
+              data: weeks.map((w) => w.avg_pass_rate),
+            },
+          ],
+        };
+      } else if (tr.tab === "duration") {
+        option = {
+          animation: animate,
+          tooltip: {
+            trigger: "axis",
+            formatter: (ps) => {
+              const w = weeks[ps[0].dataIndex];
+              return `<strong>${w.label}（${w.date_span}）</strong><br/>中位耗时：${w.median_duration_min == null ? "—" : w.median_duration_min + " 分钟"}<br/>当周记录数：${w.count} 次`;
+            },
+          },
+          grid: { left: 52, right: 24, top: 30, bottom: 44 },
+          xAxis: { type: "category", data: xLabels },
+          yAxis: { type: "value", name: "分钟" },
+          series: [
+            {
+              name: "周中位耗时（分钟）",
+              type: "line",
+              symbol: "circle",
+              symbolSize: 7,
+              lineStyle: { color: "#2F3B4A", width: 2 },
+              itemStyle: { color: "#2F3B4A" },
+              data: weeks.map((w) => w.median_duration_min),
+            },
+          ],
+        };
+      } else {
+        const axes = STATE.status.radar_axes;
+        const colors = ["#2F3B4A", "#5A6E85", "#6F8B7A", "#8C9E6F", "#A5766B", "#8A7A96"];
+        option = {
+          animation: animate,
+          tooltip: { trigger: "axis" },
+          legend: { top: 0, textStyle: { fontSize: 12 } },
+          grid: { left: 52, right: 24, top: 38, bottom: 44 },
+          xAxis: { type: "category", data: xLabels },
+          yAxis: { type: "value", min: 0, max: 100 },
+          series: axes.map((ax, i) => ({
+            name: ax,
+            type: "line",
+            symbol: "circle",
+            symbolSize: 5,
+            lineStyle: { color: colors[i % colors.length], width: 1.8 },
+            itemStyle: { color: colors[i % colors.length] },
+            data: weeks.map((w) => (w.radar_scores ? w.radar_scores[ax] : null)),
+          })),
+        };
+      }
+      trajChart.setOption(option, true);
+    }
+
+    function updateSnapCompare() {
+      const selectedSnap = snaps.find((s) => String(s.id) === String(tr.compareSnapId));
+      if (!selectedSnap || !curRadar) {
+        compareWrap.innerHTML = "";
+        return;
+      }
+      const axes = curRadar.axes || [];
+      compareWrap.innerHTML = `
+        <div class="card" style="margin-top:16px;">
+          <div class="card-title">
+            <span>快照对比（不可变历史快照 vs 当前水平）</span>
+            <span class="card-sub">快照时间：${esc(selectedSnap.created_ts)}</span>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>能力维度</th><th>快照分值（${esc(selectedSnap.period_start)}）</th><th>当前分值</th><th>变化</th></tr></thead>
+            <tbody>
+              ${axes
+                .map((ax) => {
+                  const oldV = selectedSnap.radar ? selectedSnap.radar[ax] : null;
+                  const newV = curRadar.ready && curRadar.scores ? curRadar.scores[ax] : null;
+                  const diff = oldV != null && newV != null ? (newV - oldV).toFixed(1) : "—";
+                  const diffStr = diff !== "—" && Number(diff) > 0 ? `+${diff}` : diff;
+                  return `<tr><td>${esc(ax)}</td><td>${formatNum(oldV)}</td><td>${formatNum(newV)}</td><td>${diffStr}</td></tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    updateTrajChart(true);
+    updateSnapCompare();
+
+    // Instant local tab & snapshot switches (zero network request, zero DOM rebuild)
+    const tabBtns = Array.from(container.querySelectorAll("#traj-tabs .tab-btn"));
+    tabBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (tr.tab === btn.dataset.tab) return;
         tr.tab = btn.dataset.tab;
-        renderTrajectory();
+        tabBtns.forEach((b) => b.classList.toggle("active", b.dataset.tab === tr.tab));
+        updateTrajChart(false);
       });
     });
     document.getElementById("traj-range").addEventListener("change", (e) => {
@@ -2657,15 +2690,19 @@
     });
     document.getElementById("traj-snap").addEventListener("change", (e) => {
       tr.compareSnapId = e.target.value;
-      renderTrajectory();
+      updateSnapCompare();
     });
-    document.getElementById("traj-make-snap").addEventListener("click", async () => {
+    const makeSnapBtn = document.getElementById("traj-make-snap");
+    makeSnapBtn.addEventListener("click", async () => {
+      if (makeSnapBtn.disabled) return;
+      makeSnapBtn.disabled = true;
       try {
         await api("/api/snapshots", { method: "POST" });
         toast("已生成当前时刻的能力快照", "success");
         renderTrajectory();
       } catch (e) {
         toast("快照生成失败：" + e.message, "error");
+        makeSnapBtn.disabled = false;
       }
     });
   }
@@ -2835,10 +2872,18 @@
       }
     });
 
-    document.getElementById("t-load-sample").onclick = async () => {
-      STATE.teacher.data = await api("/api/teacher/sample-class");
-      toast("已载入 12 位匿名学生示例班级", "success");
-      renderTeacher();
+    const tSampleBtn = document.getElementById("t-load-sample");
+    tSampleBtn.onclick = async () => {
+      if (tSampleBtn.disabled) return;
+      tSampleBtn.disabled = true;
+      try {
+        STATE.teacher.data = await api("/api/teacher/sample-class");
+        toast("已载入 12 位匿名学生示例班级", "success");
+        disposeCharts();
+        renderTeacher();
+      } finally {
+        tSampleBtn.disabled = false;
+      }
     };
 
     // 1. KP Bottleneck Horizontal Bar Chart
@@ -2993,10 +3038,14 @@
 
   // ---------- P6: Printable Report (§4.6.3 & §7.7 + v1.1 Dual View) ----------
 
-  async function renderReport() {
+  async function renderReport(cachedRep) {
     const container = document.getElementById("page-container");
-    container.innerHTML = `<div class="empty-state">正在装配报告数据...</div>`;
-    const rep = await api("/api/report");
+    let rep = cachedRep;
+    if (!rep) {
+      container.innerHTML = `<div class="empty-state">正在装配报告数据...</div>`;
+      rep = await api("/api/report");
+    }
+    disposeCharts();
     const st = STATE.status;
     const isTeacherView = STATE.reportMode === "teacher";
 
@@ -3192,12 +3241,14 @@
     `;
 
     document.getElementById("rep-mode-student").onclick = () => {
+      if (STATE.reportMode === "student") return;
       STATE.reportMode = "student";
-      renderReport();
+      renderReport(rep);
     };
     document.getElementById("rep-mode-teacher").onclick = () => {
+      if (STATE.reportMode === "teacher") return;
       STATE.reportMode = "teacher";
-      renderReport();
+      renderReport(rep);
     };
     document.getElementById("rep-print").onclick = () => window.print();
     document.getElementById("rep-preview").onclick = () => window.print();
@@ -3417,7 +3468,10 @@
     };
   }
 
+  let _qbankReqSeq = 0;
+
   async function renderQuestions() {
+    const reqId = ++_qbankReqSeq;
     const container = document.getElementById("page-container");
     const qb = STATE.qbank;
     const qs = new URLSearchParams();
@@ -3425,6 +3479,7 @@
     if (qb.difficulty) qs.set("difficulty", qb.difficulty);
 
     const data = await api("/api/questions" + (qs.toString() ? "?" + qs.toString() : ""));
+    if (reqId !== _qbankReqSeq || STATE.currentPage !== "questions") return;
     const kps = (STATE.status && STATE.status.knowledge_points) || [];
 
     const rowsHtml = data.items.length

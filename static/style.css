@@ -38,6 +38,26 @@ html, body {
   display: none !important;
 }
 
+/* Global anti-selection & anti-caret guard for all interactive controls */
+button,
+.btn,
+.tab-btn,
+.nav-item,
+.axis-pill,
+.version-pill,
+.timeline-step,
+.kp-chip,
+.error-item,
+.report-toc a,
+.data-table th.sortable,
+.toolbar label,
+label:has(input[type="checkbox"]),
+label:has(input[type="radio"]) {
+  user-select: none;
+  -webkit-user-select: none;
+  caret-color: transparent;
+}
+
 /* App Shell */
 .app-shell {
   display: flex;
