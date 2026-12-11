@@ -102,7 +102,25 @@
       .replace(/"/g, "&quot;");
   }
 
+  const API_CACHE = new Map();
+  const CACHE_TTL_MS = 60000;
+
+  function invalidateApiCache() {
+    API_CACHE.clear();
+  }
+
   async function api(url, opts) {
+    const method = ((opts && opts.method) || "GET").toUpperCase();
+    const isGet = method === "GET";
+    if (isGet) {
+      const hit = API_CACHE.get(url);
+      if (hit && Date.now() - hit.ts < CACHE_TTL_MS) {
+        return hit.data;
+      }
+    } else {
+      invalidateApiCache();
+    }
+
     const res = await fetch(url, {
       headers: { "Content-Type": "application/json" },
       ...opts,
@@ -117,6 +135,9 @@
     if (!res.ok) {
       const msg = (data && data.detail) || `请求失败（状态码 ${res.status}）`;
       throw new Error(msg);
+    }
+    if (isGet) {
+      API_CACHE.set(url, { ts: Date.now(), data });
     }
     return data;
   }
@@ -435,7 +456,39 @@
     }
   }
 
-  document.getElementById("global-course-select").addEventListener("change", async (e) => {
+  function applyOptimisticCourseSwitch(nextCid) {
+    if (!STATE.status || !STATE.status.courses) return;
+    if (nextCid === "all") {
+      const allKps = [];
+      const allColors = {};
+      STATE.status.courses.forEach((c) => {
+        (c.knowledge_points || []).forEach((kp) => {
+          if (!allKps.includes(kp)) allKps.push(kp);
+        });
+        Object.assign(allColors, c.kp_colors || {});
+      });
+      STATE.status.active_course = {
+        id: "all",
+        name: "全部课程综合",
+        description: "跨课程综合编程能力与投入产出画像",
+        knowledge_points: allKps,
+        kp_colors: allColors,
+        is_builtin: true,
+        is_all: true,
+      };
+      STATE.status.knowledge_points = allKps;
+      STATE.status.palette.kp_colors = allColors;
+      return;
+    }
+    const found = STATE.status.courses.find((c) => c.id === nextCid);
+    if (found) {
+      STATE.status.active_course = { ...found, is_all: false };
+      STATE.status.knowledge_points = (found.knowledge_points || []).slice();
+      STATE.status.palette.kp_colors = { ...(found.kp_colors || {}) };
+    }
+  }
+
+  document.getElementById("global-course-select").addEventListener("change", (e) => {
     const nextCid = e.target.value;
     if (nextCid === STATE.courseId) return;
     STATE.courseId = nextCid;
@@ -448,8 +501,11 @@
     STATE.practice.selectedQid = null;
     STATE.teacher.data = null;
     STATE.traj.compareSnapId = "";
-    await refreshStatus();
+    // Optimistically apply cached course metadata so page renders without waiting for /api/status RTT
+    applyOptimisticCourseSwitch(nextCid);
     toast(`已切换课程：${activeCourseName()}`);
+    // Run status sync and active route render in parallel
+    refreshStatus();
     renderCurrentRoute();
   });
 
@@ -837,12 +893,13 @@
 
   async function renderDashboard() {
     const container = document.getElementById("page-container");
-    container.innerHTML = `<div class="empty-state">正在加载仪表盘数据...</div>`;
+    const dashUrl = "/api/dashboard?" + cq();
+    if (!API_CACHE.has(dashUrl)) {
+      container.innerHTML = `<div class="empty-state">正在加载仪表盘数据...</div>`;
+    }
 
-    const [dash, diag] = await Promise.all([
-      api("/api/dashboard?" + cq()),
-      api("/api/diagnosis?" + cq()),
-    ]);
+    const dash = await api(dashUrl);
+    const diag = { rules: dash.rules || [], weak_kps: dash.weak_kps || [] };
     const radar = dash.radar;
     const isEmpty = dash.total_sessions === 0;
     const notEnough = !radar.ready;
@@ -3818,7 +3875,10 @@
     return { page, params };
   }
 
+  let _routeSeq = 0;
+
   async function renderCurrentRoute() {
+    const mySeq = ++_routeSeq;
     disposeCharts();
     const { page, params } = parseRoute();
     STATE.currentPage = page;
@@ -3832,6 +3892,7 @@
 
     try {
       if (!STATE.status) await refreshStatus();
+      if (mySeq !== _routeSeq) return;
       if (page === "dashboard") await renderDashboard();
       else if (page === "practice") await renderPractice(params);
       else if (page === "records") await renderRecords();
@@ -3841,6 +3902,7 @@
       else if (page === "report") await renderReport();
       else if (page === "questions") await renderQuestions();
     } catch (e) {
+      if (mySeq !== _routeSeq) return;
       document.getElementById("page-container").innerHTML =
         `<div class="card empty-state" style="color:var(--danger);">页面加载出错：${esc(e.message)}</div>`;
     }
@@ -3848,9 +3910,14 @@
 
   window.addEventListener("hashchange", renderCurrentRoute);
 
-  // Boot
+  // Boot: parallel pre-warm status + initial dashboard to cut first-load RTT in half
   (async function boot() {
-    await refreshStatus();
+    const hash = window.location.hash || "#dashboard";
+    const statusPromise = refreshStatus();
+    if (hash === "#dashboard" || hash === "#" || hash === "") {
+      api("/api/dashboard?" + cq()).catch(() => {});
+    }
+    await statusPromise;
     if (!window.location.hash) {
       window.location.hash = "#dashboard";
     } else {

@@ -16,11 +16,17 @@ _GCC_DIAG_RE = re.compile(
 _LINKER_ERR_RE = re.compile(r"(undefined reference to .*|multiple definition of .*|ld returned \d+ exit status)")
 
 
+_GCC_CACHE: Optional[Dict[str, Any]] = None
+
+
 def detect_gcc() -> Dict[str, Any]:
-    """Detect whether gcc is available in PATH and retrieve its version."""
+    """Detect whether gcc is available in PATH and retrieve its version (cached per PATH)."""
+    global _GCC_CACHE
     gcc_path = shutil.which("gcc")
     if not gcc_path:
         return {"available": False, "path": None, "version": None}
+    if _GCC_CACHE is not None and _GCC_CACHE.get("path") == gcc_path:
+        return dict(_GCC_CACHE)
     try:
         proc = subprocess.run(
             [gcc_path, "--version"],
@@ -32,7 +38,8 @@ def detect_gcc() -> Dict[str, Any]:
         )
         first_line = (proc.stdout or proc.stderr or "").splitlines()
         version = first_line[0].strip() if first_line else "unknown"
-        return {"available": True, "path": gcc_path, "version": version}
+        _GCC_CACHE = {"available": True, "path": gcc_path, "version": version}
+        return dict(_GCC_CACHE)
     except Exception:
         return {"available": False, "path": gcc_path, "version": None}
 

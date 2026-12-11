@@ -535,6 +535,7 @@ def _week_monday(dt: datetime) -> datetime:
 def compute_trajectory(
     sessions: List[Dict[str, Any]],
     range_filter: str = "all",
+    include_radar: bool = True,
 ) -> Dict[str, Any]:
     """Compute weekly growth trends and milestones (§4.5)."""
     valid = [s for s in sessions if s["dt"] is not None]
@@ -578,7 +579,7 @@ def compute_trajectory(
         avg_err = round(sum(s["total_errors"] for s in grp) / len(grp), 2)
 
         cumulative_sessions.extend(grp)
-        radar_snap = compute_radar(cumulative_sessions)
+        radar_scores = compute_radar(cumulative_sessions)["scores"] if include_radar else {}
 
         weeks.append(
             {
@@ -590,7 +591,7 @@ def compute_trajectory(
                 "avg_pass_rate": avg_pass,
                 "median_duration_min": med_dur,
                 "avg_errors": avg_err,
-                "radar_scores": radar_snap["scores"],
+                "radar_scores": radar_scores,
             }
         )
 
@@ -891,10 +892,15 @@ def compute_kp_prerequisite_graph(
     conn: sqlite3.Connection,
     sessions: List[Dict[str, Any]],
     course_ctx: Optional[Dict[str, Any]] = None,
+    precomputed_mastery: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Return prerequisite DAG with rule-approximated mastery values for active course."""
     ctx = course_ctx or get_course_context(conn, DEFAULT_COURSE_ID)
-    all_kps = compute_all_kp_mastery(conn, sessions, course_ctx=ctx)
+    all_kps = (
+        list(precomputed_mastery)
+        if precomputed_mastery is not None
+        else compute_all_kp_mastery(conn, sessions, course_ctx=ctx)
+    )
 
     # In cross-course 'all' mode, cap to 12 practiced/first KPs to keep graph clean
     if ctx.get("is_all") and len(all_kps) > 10:

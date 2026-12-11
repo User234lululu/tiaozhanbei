@@ -27,7 +27,7 @@ def assemble_report(conn: sqlite3.Connection, course_id: str = DEFAULT_COURSE_ID
 
     radar = compute_radar(sessions)
     io_data = compute_io_analysis(sessions)
-    trajectory = compute_trajectory(sessions, "all")
+    trajectory = compute_trajectory(sessions, "all", include_radar=False)
     rules = evaluate_rules(
         conn, sessions, io_data=io_data, trajectory_data=trajectory, persist=False, course_ctx=ctx
     )

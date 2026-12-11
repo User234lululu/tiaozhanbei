@@ -1,4 +1,5 @@
 """Lightweight regex-based C static analysis & gcc error label mapping (§4.2)."""
+from functools import lru_cache
 import re
 from typing import Dict, List, Tuple
 
@@ -120,8 +121,9 @@ def strip_comments_and_strings(code: str) -> str:
     return code
 
 
-def analyze_code(code: str) -> Dict[str, float]:
-    """Perform lightweight regex/brace-counting static analysis on C source (§4.2.2)."""
+@lru_cache(maxsize=4096)
+def _analyze_code_cached(code: str) -> Tuple[Tuple[str, float], ...]:
+    """Cached implementation of lightweight regex/brace-counting static analysis."""
     text = (code or "").replace("\r\n", "\n")
     raw_lines = text.split("\n")
 
@@ -231,16 +233,21 @@ def analyze_code(code: str) -> Dict[str, float]:
         if val not in (-1, 0, 1):
             magic_numbers += 1
 
-    return {
-        "lines": effective_lines,
-        "comment_lines": comment_lines,
-        "comment_ratio": round(comment_ratio, 4),
-        "single_var_count": single_var_count,
-        "total_var_count": total_var_count,
-        "naming_ratio": round(max(0.0, min(1.0, naming_ratio)), 4),
-        "chinese_names": chinese_names,
-        "func_count": func_count,
-        "avg_func_len": round(avg_func_len, 2),
-        "avg_cc": round(avg_cc, 2),
-        "magic_numbers": magic_numbers,
-    }
+    return (
+        ("lines", effective_lines),
+        ("comment_lines", comment_lines),
+        ("comment_ratio", round(comment_ratio, 4)),
+        ("single_var_count", single_var_count),
+        ("total_var_count", total_var_count),
+        ("naming_ratio", round(max(0.0, min(1.0, naming_ratio)), 4)),
+        ("chinese_names", chinese_names),
+        ("func_count", func_count),
+        ("avg_func_len", round(avg_func_len, 2)),
+        ("avg_cc", round(avg_cc, 2)),
+        ("magic_numbers", magic_numbers),
+    )
+
+
+def analyze_code(code: str) -> Dict[str, float]:
+    """Perform lightweight regex/brace-counting static analysis on C source (§4.2.2)."""
+    return dict(_analyze_code_cached(code or ""))

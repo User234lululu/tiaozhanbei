@@ -102,7 +102,7 @@ def evaluate_rules(
     if io_data is None:
         io_data = compute_io_analysis(sessions)
     if trajectory_data is None:
-        trajectory_data = compute_trajectory(sessions, "all")
+        trajectory_data = compute_trajectory(sessions, "all", include_radar=False)
 
     session_map = {s["id"]: s for s in sessions}
     hits: List[Dict[str, Any]] = []

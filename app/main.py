@@ -3,7 +3,8 @@ import json
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -50,6 +51,20 @@ from app.sample_data import load_sample_data
 from app.teacher import aggregate_class_bundles, generate_sample_class_bundles
 
 app = FastAPI(title="码迹 CodeTrail", version="1.2")
+
+# GZip compresses echarts.min.js (1MB -> ~320KB) and app.js (130KB -> ~28KB) for fast tunnel/browser loading
+app.add_middleware(GZipMiddleware, minimum_size=500)
+
+
+@app.middleware("http")
+async def add_static_cache_headers(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/static/echarts.min.js":
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif path.startswith("/static/"):
+        response.headers["Cache-Control"] = "public, max-age=86400"
+    return response
 
 # Ensure DB, migrations & built-in courses/questions exist at startup
 init_db()
@@ -954,13 +969,14 @@ def get_dashboard(course_id: str = DEFAULT_COURSE_ID):
         ensure_weekly_snapshot(conn, sessions, course_id=ctx["id"])
         radar = compute_radar(sessions)
         io_data = compute_io_analysis(sessions)
-        trajectory = compute_trajectory(sessions, "6w")
+        trajectory = compute_trajectory(sessions, "6w", include_radar=False)
         rules = evaluate_rules(
             conn, sessions, io_data=io_data, trajectory_data=trajectory, persist=False, course_ctx=ctx
         )
-        weak_kps = compute_weak_knowledge_points(conn, sessions, course_ctx=ctx)
+        all_kp = compute_all_kp_mastery(conn, sessions, course_ctx=ctx)
+        weak_kps = sorted(all_kp, key=lambda x: x["sort_key"], reverse=True)[:3]
         error_matrix = compute_error_matrix(sessions, course_ctx=ctx)
-        kp_graph = compute_kp_prerequisite_graph(conn, sessions, course_ctx=ctx)
+        kp_graph = compute_kp_prerequisite_graph(conn, sessions, course_ctx=ctx, precomputed_mastery=all_kp)
         snapshots = list_snapshots(conn, course_id=ctx["id"])
 
     baseline = None
@@ -1030,6 +1046,7 @@ def get_dashboard(course_id: str = DEFAULT_COURSE_ID):
             "delta_avg_pass": delta_avg_pass,
         },
         "today_advice": rules[0] if rules else None,
+        "rules": rules,
         "rules_count": len(rules),
         "mini_trend": trajectory["weeks"],
         "weak_kps": weak_kps,
