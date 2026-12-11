@@ -2066,6 +2066,7 @@
       data: [],
       markLine: {
         silent: true,
+        animation: false,
         symbol: "none",
         data: markLineData,
       },
@@ -2368,7 +2369,7 @@
         emptyOverlay.classList.add("hidden");
         if (ioChart) {
           const opt = buildIoOption(ioData, st.palette, STATE.io.showInflection, STATE.io.showQuadrants);
-          opt.animationDurationUpdate = 180;
+          opt.animation = false;
           ioChart.setOption(opt, true);
         }
       } else {
@@ -2430,12 +2431,14 @@
     });
 
     document.getElementById("io-select-all").addEventListener("click", () => {
+      if (STATE.io.selectedKps.length === allKps.length) return;
       cbs.forEach((x) => { x.checked = true; });
       STATE.io.selectedKps = allKps.slice();
       updateIoView();
     });
 
     document.getElementById("io-clear-all").addEventListener("click", () => {
+      if (STATE.io.selectedKps.length === 0) return;
       cbs.forEach((x) => { x.checked = false; });
       STATE.io.selectedKps = [];
       updateIoView();
