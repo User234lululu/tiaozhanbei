@@ -2219,17 +2219,75 @@
     };
   }
 
+  function calcMedian(nums) {
+    if (!nums.length) return 0;
+    const sorted = nums.slice().sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  function filterIoDataLocally(fullData, selectedKps) {
+    const allowed = new Set(selectedKps || []);
+    const pts = (fullData.points || []).filter((p) => allowed.has(p.knowledge_point));
+    if (!pts.length) {
+      return {
+        points: [],
+        median_time_min: 0,
+        median_pass_rate: 0,
+        max_time_min: 10,
+        quadrant_counts: { 高效区: 0, 深耕区: 0, 卡点区: 0, 敷衍区: 0 },
+        marginal_curves: [],
+        marginal_empty_reason: "样本不足，暂不计算拐点",
+        blackholes: [],
+      };
+    }
+
+    const times = pts.map((p) => p.time_min);
+    const passes = pts.map((p) => p.pass_rate);
+    const medT = Number(calcMedian(times).toFixed(2));
+    const medP = Number(calcMedian(passes).toFixed(4));
+    const maxT = Number((Math.max.apply(null, times) * 1.1).toFixed(2));
+
+    const qc = { 高效区: 0, 深耕区: 0, 卡点区: 0, 敷衍区: 0 };
+    const scopedPts = pts.map((p) => {
+      let q = "敷衍区";
+      if (p.time_min <= medT && p.pass_rate >= medP) q = "高效区";
+      else if (p.time_min > medT && p.pass_rate >= medP) q = "深耕区";
+      else if (p.time_min > medT && p.pass_rate < medP) q = "卡点区";
+      qc[q] += 1;
+      return { ...p, quadrant: q };
+    });
+
+    const curves = (fullData.marginal_curves || []).filter((c) => allowed.has(c.knowledge_point));
+    const bhs = (fullData.blackholes || []).filter((b) => allowed.has(b.knowledge_point));
+
+    return {
+      points: scopedPts,
+      median_time_min: medT,
+      median_pass_rate: medP,
+      max_time_min: maxT,
+      quadrant_counts: qc,
+      marginal_curves: curves,
+      marginal_empty_reason: curves.length ? null : "样本不足，暂不计算拐点",
+      blackholes: bhs,
+    };
+  }
+
   async function renderIO() {
     const container = document.getElementById("page-container");
     const st = STATE.status;
     const allKps = st.knowledge_points;
-    const selected = STATE.io.selectedKps || allKps;
-    const qs = selected.length ? "?kps=" + encodeURIComponent(selected.join(",")) : "";
-    const ioData = await api("/api/io-analysis" + qs);
+    if (!STATE.io.selectedKps) {
+      STATE.io.selectedKps = allKps.slice();
+    }
+
+    container.innerHTML = `<div class="empty-state">正在加载投入产出分析...</div>`;
+    // Fetch full dataset ONCE on page entry; subsequent filter/toggle clicks run locally in <1ms
+    const fullIoData = await api("/api/io-analysis");
 
     const kpChips = allKps
       .map((kp) => {
-        const checked = selected.includes(kp) ? "checked" : "";
+        const checked = STATE.io.selectedKps.includes(kp) ? "checked" : "";
         const col = st.palette.kp_colors[kp] || "#2F3B4A";
         return `
           <label class="kp-chip">
@@ -2240,44 +2298,14 @@
       })
       .join("");
 
-    const marginalInfoHtml =
-      ioData.marginal_curves && ioData.marginal_curves.length
-        ? `<div class="marginal-grid">${ioData.marginal_curves
-            .map((m) => {
-              const col = st.palette.kp_colors[m.knowledge_point] || "#2F3B4A";
-              return `<div class="marginal-pill"><span class="kp-dot" style="background:${col};flex-shrink:0;"></span><span>${esc(m.label)}（a=${m.a}，仅供参考）</span></div>`;
-            })
-            .join("")}</div>`
-        : `<div class="muted-text" id="io-marginal-empty">${esc(ioData.marginal_empty_reason || "样本不足，暂不计算拐点")}</div>`;
-
-    const bhRows =
-      ioData.blackholes && ioData.blackholes.length
-        ? ioData.blackholes
-            .map(
-              (bh) => `
-              <tr>
-                <td>${esc(bh.question_title)}</td>
-                <td><span class="tag">${esc(bh.knowledge_point)}</span></td>
-                <td style="color:var(--danger);font-weight:600;">${bh.time_min} 分钟（中位数 ${bh.kp_median_min} 分）</td>
-                <td>${formatPct(bh.pass_rate)}</td>
-                <td>${esc(bh.attribution)}</td>
-                <td style="white-space:nowrap;">
-                  <button class="btn btn-outline btn-sm bh-replay" data-sid="${bh.session_id}">过程回放</button>
-                  ${
-                    bh.prereq_question_id
-                      ? `<a href="#practice?qid=${bh.prereq_question_id}" class="btn btn-text btn-sm">练前置题</a>`
-                      : ""
-                  }
-                </td>
-              </tr>`
-            )
-            .join("")
-        : `<tr><td colspan="6" class="muted-text" style="text-align:center;padding:18px;">当前未检出耗时超该知识点中位数 2 倍且通过率低于 50% 的时间黑洞</td></tr>`;
-
     container.innerHTML = `
       <div class="card" style="margin-bottom:16px;">
         <div class="toolbar">
-          <div class="kp-filter-bar">${kpChips}</div>
+          <div class="kp-filter-bar">
+            ${kpChips}
+            <button type="button" id="io-select-all" class="btn btn-text btn-sm">全选</button>
+            <button type="button" id="io-clear-all" class="btn btn-text btn-sm">清空</button>
+          </div>
           <div class="toolbar-group">
             <label style="font-size:12px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
               <input type="checkbox" id="io-toggle-inflect" ${STATE.io.showInflection ? "checked" : ""} />
@@ -2290,11 +2318,16 @@
           </div>
         </div>
 
-        <div id="io-scatter-chart" class="io-chart-container"></div>
+        <div style="position:relative;">
+          <div id="io-scatter-chart" class="io-chart-container"></div>
+          <div id="io-scatter-empty" class="radar-empty-overlay hidden">
+            <div class="radar-empty-pill">当前筛选条件下暂无有效耗时作答数据</div>
+          </div>
+        </div>
 
         <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
           <div class="kpi-label">边际效益拐点分析（对数模型 p = a·ln(t) + b，阈值 dp/dt &lt; 0.02）</div>
-          ${marginalInfoHtml}
+          <div id="io-marginal-box"></div>
         </div>
       </div>
 
@@ -2307,46 +2340,115 @@
           <thead>
             <tr><th>题目</th><th>知识点</th><th>耗时</th><th>通过率</th><th>归因（含前置依赖链）</th><th>溯源</th></tr>
           </thead>
-          <tbody>${bhRows}</tbody>
+          <tbody id="io-bh-tbody"></tbody>
         </table>
       </div>
     `;
 
+    // Initialize ONE persistent ECharts instance for this page (zero recreate / zero leak)
     const chartDom = document.getElementById("io-scatter-chart");
-    if (ioData.points && ioData.points.length) {
-      const chart = initChart(chartDom);
-      if (chart) {
-        chart.setOption(buildIoOption(ioData, st.palette, STATE.io.showInflection, STATE.io.showQuadrants));
-        chart.on("click", (params) => {
-          const m = params && params.data && params.data.meta;
-          if (m && m.session_id) {
-            openSessionReplayDrawer(m.session_id);
-          }
-        });
-      }
-    } else {
-      chartDom.innerHTML = `<div class="empty-state" style="padding-top:160px;">暂无有效耗时作答数据，请先作答或载入示例数据</div>`;
+    const emptyOverlay = document.getElementById("io-scatter-empty");
+    const marginalBox = document.getElementById("io-marginal-box");
+    const bhTbody = document.getElementById("io-bh-tbody");
+    const ioChart = initChart(chartDom);
+
+    if (ioChart) {
+      ioChart.on("click", (params) => {
+        const m = params && params.data && params.data.meta;
+        if (m && m.session_id) {
+          openSessionReplayDrawer(m.session_id);
+        }
+      });
     }
 
-    container.querySelectorAll(".bh-replay").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        openSessionReplayDrawer(parseInt(btn.dataset.sid, 10));
+    function updateIoView() {
+      const ioData = filterIoDataLocally(fullIoData, STATE.io.selectedKps);
+
+      if (ioData.points && ioData.points.length) {
+        emptyOverlay.classList.add("hidden");
+        if (ioChart) {
+          const opt = buildIoOption(ioData, st.palette, STATE.io.showInflection, STATE.io.showQuadrants);
+          opt.animationDurationUpdate = 180;
+          ioChart.setOption(opt, true);
+        }
+      } else {
+        emptyOverlay.classList.remove("hidden");
+        if (ioChart) ioChart.clear();
+      }
+
+      marginalBox.innerHTML =
+        ioData.marginal_curves && ioData.marginal_curves.length
+          ? `<div class="marginal-grid">${ioData.marginal_curves
+              .map((m) => {
+                const col = st.palette.kp_colors[m.knowledge_point] || "#2F3B4A";
+                return `<div class="marginal-pill"><span class="kp-dot" style="background:${col};flex-shrink:0;"></span><span>${esc(m.label)}（a=${m.a}，仅供参考）</span></div>`;
+              })
+              .join("")}</div>`
+          : `<div class="muted-text" id="io-marginal-empty">${esc(ioData.marginal_empty_reason || "样本不足，暂不计算拐点")}</div>`;
+
+      bhTbody.innerHTML =
+        ioData.blackholes && ioData.blackholes.length
+          ? ioData.blackholes
+              .map(
+                (bh) => `
+                <tr>
+                  <td>${esc(bh.question_title)}</td>
+                  <td><span class="tag">${esc(bh.knowledge_point)}</span></td>
+                  <td style="color:var(--danger);font-weight:600;">${bh.time_min} 分钟（中位数 ${bh.kp_median_min} 分）</td>
+                  <td>${formatPct(bh.pass_rate)}</td>
+                  <td>${esc(bh.attribution)}</td>
+                  <td style="white-space:nowrap;">
+                    <button class="btn btn-outline btn-sm bh-replay" data-sid="${bh.session_id}">过程回放</button>
+                    ${
+                      bh.prereq_question_id
+                        ? `<a href="#practice?qid=${bh.prereq_question_id}" class="btn btn-text btn-sm">练前置题</a>`
+                        : ""
+                    }
+                  </td>
+                </tr>`
+              )
+              .join("")
+          : `<tr><td colspan="6" class="muted-text" style="text-align:center;padding:18px;">当前未检出耗时超该知识点中位数 2 倍且通过率低于 50% 的时间黑洞</td></tr>`;
+
+      bhTbody.querySelectorAll(".bh-replay").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          openSessionReplayDrawer(parseInt(btn.dataset.sid, 10));
+        });
+      });
+    }
+
+    // Initial render
+    updateIoView();
+
+    // Instant event bindings — checkboxes stay in DOM and never lose focus or clicks
+    const cbs = Array.from(container.querySelectorAll(".io-kp-cb"));
+    cbs.forEach((cb) => {
+      cb.addEventListener("change", () => {
+        STATE.io.selectedKps = cbs.filter((x) => x.checked).map((x) => x.value);
+        updateIoView();
       });
     });
 
-    container.querySelectorAll(".io-kp-cb").forEach((cb) => {
-      cb.addEventListener("change", () => {
-        STATE.io.selectedKps = Array.from(container.querySelectorAll(".io-kp-cb:checked")).map((x) => x.value);
-        renderIO();
-      });
+    document.getElementById("io-select-all").addEventListener("click", () => {
+      cbs.forEach((x) => { x.checked = true; });
+      STATE.io.selectedKps = allKps.slice();
+      updateIoView();
     });
+
+    document.getElementById("io-clear-all").addEventListener("click", () => {
+      cbs.forEach((x) => { x.checked = false; });
+      STATE.io.selectedKps = [];
+      updateIoView();
+    });
+
     document.getElementById("io-toggle-inflect").addEventListener("change", (e) => {
       STATE.io.showInflection = e.target.checked;
-      renderIO();
+      updateIoView();
     });
+
     document.getElementById("io-toggle-quad").addEventListener("change", (e) => {
       STATE.io.showQuadrants = e.target.checked;
-      renderIO();
+      updateIoView();
     });
   }
 
