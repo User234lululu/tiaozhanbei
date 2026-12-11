@@ -45,5 +45,5 @@ timeout /t 2 /nobreak >nul
 
 echo [2/2] 正在创建公网 HTTPS 链接（复制下方 https://*.trycloudflare.com 链接发送即可）...
 echo 提示：关闭此窗口即停止公网访问。
-tools\cloudflared.exe tunnel --url http://127.0.0.1:8000
+tools\cloudflared.exe tunnel --protocol http2 --no-autoupdate --url http://127.0.0.1:8000
 endlocal
