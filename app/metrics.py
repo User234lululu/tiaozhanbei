@@ -11,9 +11,12 @@ from app.analysis import analyze_code
 from app.config import (
     BLACKHOLE_PASS_MAX,
     BLACKHOLE_TIME_RATIO,
+    ERROR_LABELS,
+    KP_PREREQUISITES,
     MARGINAL_THRESHOLD,
     PIT_MIN_SAMPLES_KP,
     PIT_MIN_SESSIONS,
+    PREREQ_MASTERY_THRESHOLD,
     RADAR_AXES,
     SUPPORTED_KNOWLEDGE_POINTS,
 )
@@ -643,17 +646,17 @@ def compute_trajectory(
     return {"weeks": weeks, "milestones": milestones}
 
 
-def compute_weak_knowledge_points(
+def compute_all_kp_mastery(
     conn: sqlite3.Connection,
     sessions: List[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
-    """Compute rule-approximated KP mastery (§5.3) and top-3 weak KPs (§4.6.2)."""
-    q_counts = {
-        r["knowledge_point"]: int(r["cnt"])
-        for r in conn.execute(
-            "SELECT knowledge_point, COUNT(*) AS cnt FROM question GROUP BY knowledge_point"
-        ).fetchall()
-    }
+    """Compute rule-approximated KP mastery (§5.3) and prerequisite diagnostics for all 8 KPs."""
+    q_rows = conn.execute(
+        "SELECT id, title, knowledge_point, difficulty FROM question ORDER BY difficulty ASC, id ASC"
+    ).fetchall()
+    q_by_kp: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for r in q_rows:
+        q_by_kp[r["knowledge_point"]].append(dict(r))
 
     ref_now = max((s["dt"] for s in sessions if s["dt"]), default=datetime.now(TZ_CN))
     cutoff_30d = ref_now - timedelta(days=30)
@@ -663,12 +666,14 @@ def compute_weak_knowledge_points(
         by_kp[s["knowledge_point"]].append(s)
 
     results: List[Dict[str, Any]] = []
+    mastery_map: Dict[str, float] = {}
+
     for kp in SUPPORTED_KNOWLEDGE_POINTS:
         grp = by_kp.get(kp, [])
         recent = [s for s in grp if s["dt"] and s["dt"] >= cutoff_30d]
         basis = recent if recent else grp
 
-        total_q = q_counts.get(kp, 0)
+        total_q = len(q_by_kp.get(kp, []))
         attempted_qids = {s["question_id"] for s in grp if s["question_id"] is not None}
         unattempted = max(0, total_q - len(attempted_qids))
 
@@ -697,21 +702,152 @@ def compute_weak_knowledge_points(
                 f"规则近似掌握度 {mastery:.2f}（仅供参考）"
             )
 
+        mastery_map[kp] = round(mastery, 3)
         sort_key = (1.0 - mastery) * (1.0 + unattempted * 0.2)
         results.append(
             {
                 "knowledge_point": kp,
                 "mastery": round(mastery, 3),
                 "attempt_count": len(basis),
+                "total_attempts": len(grp),
                 "unattempted_questions": unattempted,
                 "avg_pass_rate": round(avg_pass, 3),
                 "sort_key": round(sort_key, 4),
                 "evidence": evidence,
+                "prerequisites": KP_PREREQUISITES.get(kp, []),
+                "weak_prereqs": [],
+                "prereq_advice": None,
+                "recommended_question": (
+                    {"id": q_by_kp[kp][0]["id"], "title": q_by_kp[kp][0]["title"]}
+                    if q_by_kp.get(kp)
+                    else None
+                ),
             }
         )
 
-    results.sort(key=lambda x: x["sort_key"], reverse=True)
-    return results[:3]
+    # Attach prerequisite chain diagnostics (v1.1)
+    for item in results:
+        kp = item["knowledge_point"]
+        prereqs = KP_PREREQUISITES.get(kp, [])
+        weak_p = []
+        for pk in prereqs:
+            pm = mastery_map.get(pk, 0.0)
+            if pm < PREREQ_MASTERY_THRESHOLD:
+                rec_q = q_by_kp[pk][0] if q_by_kp.get(pk) else None
+                weak_p.append(
+                    {
+                        "knowledge_point": pk,
+                        "mastery": pm,
+                        "question_id": rec_q["id"] if rec_q else None,
+                        "question_title": rec_q["title"] if rec_q else None,
+                    }
+                )
+        weak_p.sort(key=lambda x: x["mastery"])
+        item["weak_prereqs"] = weak_p
+        if weak_p:
+            names = "、".join(f"{w['knowledge_point']}（{w['mastery']:.2f}）" for w in weak_p)
+            item["prereq_advice"] = f"前置知识点掌握度偏低：{names}，建议先回补前置基础题"
+
+    return results
+
+
+def compute_weak_knowledge_points(
+    conn: sqlite3.Connection,
+    sessions: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Return top-3 weak KPs (§4.6.2) with prerequisite chain attribution."""
+    all_kps = compute_all_kp_mastery(conn, sessions)
+    all_kps.sort(key=lambda x: x["sort_key"], reverse=True)
+    return all_kps[:3]
+
+
+def compute_error_matrix(sessions: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Compute 8x8 Knowledge-Point x Error-Label matrix for heatmap visualization."""
+    kp_idx = {kp: i for i, kp in enumerate(SUPPORTED_KNOWLEDGE_POINTS)}
+    err_idx = {lb: i for i, lb in enumerate(ERROR_LABELS)}
+    counts = [[0 for _ in ERROR_LABELS] for _ in SUPPORTED_KNOWLEDGE_POINTS]
+
+    for s in sessions:
+        ki = kp_idx.get(s["knowledge_point"])
+        if ki is None:
+            continue
+        for cv in s.get("code_versions") or []:
+            for lb in cv.get("error_types_list") or []:
+                ei = err_idx.get(lb)
+                if ei is not None:
+                    counts[ki][ei] += 1
+
+    cells: List[List[int]] = []
+    max_val = 0
+    top_hotspot = None
+    for ki, kp in enumerate(SUPPORTED_KNOWLEDGE_POINTS):
+        for ei, lb in enumerate(ERROR_LABELS):
+            v = counts[ki][ei]
+            cells.append([ei, ki, v])
+            if v > max_val:
+                max_val = v
+                top_hotspot = {"knowledge_point": kp, "error_label": lb, "count": v}
+
+    err_totals = [
+        {"label": lb, "count": sum(counts[ki][ei] for ki in range(len(SUPPORTED_KNOWLEDGE_POINTS)))}
+        for ei, lb in enumerate(ERROR_LABELS)
+    ]
+    kp_totals = [
+        {"knowledge_point": kp, "count": sum(counts[ki])}
+        for ki, kp in enumerate(SUPPORTED_KNOWLEDGE_POINTS)
+    ]
+
+    return {
+        "knowledge_points": SUPPORTED_KNOWLEDGE_POINTS,
+        "error_labels": ERROR_LABELS,
+        "cells": cells,
+        "max_count": max_val,
+        "total_errors": sum(x["count"] for x in err_totals),
+        "top_hotspot": top_hotspot,
+        "error_totals": sorted(err_totals, key=lambda x: x["count"], reverse=True),
+        "kp_totals": sorted(kp_totals, key=lambda x: x["count"], reverse=True),
+    }
+
+
+def compute_kp_prerequisite_graph(
+    conn: sqlite3.Connection,
+    sessions: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Return 8-node prerequisite DAG with rule-approximated mastery values."""
+    all_kps = compute_all_kp_mastery(conn, sessions)
+    # Fixed clean left-to-right layered coordinates for readable DAG layout
+    coords = {
+        "顺序表": (80, 170),
+        "串": (260, 60),
+        "链表": (260, 230),
+        "栈与队列": (440, 230),
+        "树": (620, 170),
+        "查找": (800, 70),
+        "排序": (800, 170),
+        "图": (800, 270),
+    }
+    nodes = []
+    for item in all_kps:
+        kp = item["knowledge_point"]
+        x, y = coords.get(kp, (400, 150))
+        nodes.append(
+            {
+                "name": kp,
+                "x": x,
+                "y": y,
+                "mastery": item["mastery"],
+                "attempt_count": item["total_attempts"],
+                "avg_pass_rate": item["avg_pass_rate"],
+                "weak_prereqs": item["weak_prereqs"],
+                "prereq_advice": item["prereq_advice"],
+                "recommended_question": item["recommended_question"],
+            }
+        )
+    edges = []
+    for target, prereqs in KP_PREREQUISITES.items():
+        for src in prereqs:
+            edges.append({"source": src, "target": target})
+    return {"nodes": nodes, "edges": edges}
 
 
 def create_snapshot(

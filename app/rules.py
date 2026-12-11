@@ -333,8 +333,10 @@ def evaluate_rules(
 def attach_blackhole_attributions(
     blackholes: List[Dict[str, Any]],
     rule_hits: List[Dict[str, Any]],
+    kp_mastery_list: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
-    """Map highest-severity matching rule conclusion onto each time blackhole (§4.4.3)."""
+    """Map highest-severity rule + prerequisite chain hint onto each time blackhole (§4.4.3 + v1.1)."""
+    kp_map = {item["knowledge_point"]: item for item in (kp_mastery_list or [])}
     for bh in blackholes:
         sid = bh["session_id"]
         matched = None
@@ -342,5 +344,20 @@ def attach_blackhole_attributions(
             if sid in h["evidence_session_ids"]:
                 matched = f"[{h['rule_id']}] {h['conclusion']}"
                 break
-        bh["attribution"] = matched or "投入明显偏高，建议复盘思路"
+        base_attr = matched or "投入明显偏高，建议复盘思路"
+
+        kp_info = kp_map.get(bh["knowledge_point"])
+        bh["prereq_hint"] = None
+        bh["prereq_question_id"] = None
+        bh["prereq_question_title"] = None
+        if kp_info and kp_info.get("weak_prereqs"):
+            top_p = kp_info["weak_prereqs"][0]
+            bh["prereq_hint"] = (
+                f"前置「{top_p['knowledge_point']}」近似掌握度偏低（{top_p['mastery']:.2f}），建议先回补"
+            )
+            bh["prereq_question_id"] = top_p.get("question_id")
+            bh["prereq_question_title"] = top_p.get("question_title")
+            bh["attribution"] = f"{base_attr}；{bh['prereq_hint']}"
+        else:
+            bh["attribution"] = base_attr
     return blackholes

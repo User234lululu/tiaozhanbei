@@ -3,6 +3,8 @@ import sqlite3
 from typing import Any, Dict
 
 from app.metrics import (
+    compute_all_kp_mastery,
+    compute_error_matrix,
     compute_io_analysis,
     compute_radar,
     compute_trajectory,
@@ -25,8 +27,10 @@ def assemble_report(conn: sqlite3.Connection) -> Dict[str, Any]:
     io_data = compute_io_analysis(sessions)
     trajectory = compute_trajectory(sessions, "all")
     rules = evaluate_rules(conn, sessions, io_data=io_data, trajectory_data=trajectory, persist=False)
-    io_data["blackholes"] = attach_blackhole_attributions(io_data["blackholes"], rules)
-    weak_kps = compute_weak_knowledge_points(conn, sessions)
+    all_kp_mastery = compute_all_kp_mastery(conn, sessions)
+    io_data["blackholes"] = attach_blackhole_attributions(io_data["blackholes"], rules, all_kp_mastery)
+    weak_kps = sorted(all_kp_mastery, key=lambda x: x["sort_key"], reverse=True)[:3]
+    error_matrix = compute_error_matrix(sessions)
     snapshots = list_snapshots(conn)
 
     # Baseline snapshot (earliest / ~6 weeks ago)
@@ -71,6 +75,8 @@ def assemble_report(conn: sqlite3.Connection) -> Dict[str, Any]:
         "baseline_snapshot": baseline,
         "trajectory": trajectory,
         "io_analysis": io_data,
+        "error_matrix": error_matrix,
+        "all_kp_mastery": all_kp_mastery,
         "rules": rules,
         "weak_kps": weak_kps,
     }

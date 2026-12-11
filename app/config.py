@@ -38,6 +38,20 @@ SUPPORTED_KNOWLEDGE_POINTS = [
 
 POINTER_KNOWLEDGE_POINTS = {"链表", "树", "图"}
 
+# 《数据结构》课程知识点前置依赖关系（规则图谱，白盒可解释）
+KP_PREREQUISITES = {
+    "顺序表": [],
+    "链表": ["顺序表"],
+    "栈与队列": ["顺序表", "链表"],
+    "串": ["顺序表"],
+    "树": ["链表", "栈与队列"],
+    "图": ["链表", "栈与队列", "树"],
+    "查找": ["顺序表", "树"],
+    "排序": ["顺序表", "树"],
+}
+
+PREREQ_MASTERY_THRESHOLD = 0.60
+
 # §8.2 Diagnostic rule thresholds & severity ordering
 RULE_THRESHOLDS = {
     "R1": 0.5,              # syntax error ratio > 0.5

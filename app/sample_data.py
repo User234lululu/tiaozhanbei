@@ -20,8 +20,19 @@ from app.metrics import (
 )
 
 
-def _synth_c_code(title: str, kp: str, comment_ratio_target: float, func_len_target: int, rng: random.Random) -> str:
-    """Generate small realistic C code matching desired comment ratio & length for static analysis."""
+def _synth_c_code(
+    title: str,
+    kp: str,
+    comment_ratio_target: float,
+    func_len_target: int,
+    rng: random.Random,
+    seq: int = 1,
+    total_seq: int = 1,
+    err_labels: List[str] = None,
+) -> str:
+    """Generate realistic evolving C code across submissions so Process Replay Diff is meaningful."""
+    err_labels = err_labels or []
+    is_final = seq == total_seq
     lines: List[str] = [
         "#include <stdio.h>",
         "#include <stdlib.h>",
@@ -29,13 +40,31 @@ def _synth_c_code(title: str, kp: str, comment_ratio_target: float, func_len_tar
     ]
     n_comments = max(0, int(round(func_len_target * comment_ratio_target)))
     if n_comments > 0:
-        lines.append(f"/* {title} - {kp} */")
+        lines.append(f"/* {title} ({kp}) - 第 {seq} 次提交 */")
     lines.append("int solve(int n) {")
     lines.append("    int total = 0;")
     lines.append("    int count = n;")
+
+    if "类型不匹配" in err_labels:
+        lines.append("    int *ptr = n;  /* 待修正：整型直接赋给指针导致类型不匹配 */")
+    elif "指针与内存" in err_labels:
+        lines.append("    int *node = NULL;")
+        lines.append("    total += *node;  /* 待修正：空指针解引用风险 */")
+    elif "语法错误" in err_labels:
+        lines.append("    int step = 1  /* 待修正：缺少分号 */")
+    elif "数组与越界" in err_labels:
+        lines.append("    int buf[4] = {1, 2, 3, 4};")
+        lines.append("    total += buf[n];  /* 待修正：未检查下标上界 */")
+    elif "逻辑错误" in err_labels:
+        lines.append("    int *ptr = &count;")
+        lines.append("    total = *ptr - 1;  /* 待修正：边界条件少算一项 */")
+    elif is_final:
+        lines.append("    int *ptr = &count;")
+        lines.append("    if (ptr != NULL && count > 0) { total += *ptr; }")
+
     for c_i in range(max(0, n_comments - 1)):
-        lines.append(f"    // step {c_i + 1}: process node")
-    body_lines = max(4, func_len_target - 6)
+        lines.append(f"    // step {c_i + 1}: process {kp} element")
+    body_lines = max(4, func_len_target - 8)
     for b_i in range(body_lines):
         if b_i % 5 == 0:
             lines.append(f"    if (count > {b_i + 2}) {{ total += count; }}")
@@ -257,10 +286,19 @@ def load_sample_data(conn: sqlite3.Connection) -> Dict[str, int]:
                     err_labels = [] if pass_rate >= 0.9999 else ["逻辑错误"]
                     pass_cases = int(round(pass_rate * total_cases * (0.7 if not is_last else 1.0)))
 
-            # Synthetic code for static analysis (comment ratio increases slightly over weeks)
+            # Synthetic code for static analysis (evolves across seq so Diff replay is rich)
             cr_target = 0.03 + 0.07 * progress
             fl_target = int(round(36 - 10 * progress))
-            code_str = _synth_c_code(q["title"] if q else kp, kp, cr_target, fl_target, rng)
+            code_str = _synth_c_code(
+                q["title"] if q else kp,
+                kp,
+                cr_target,
+                fl_target,
+                rng,
+                seq=seq,
+                total_seq=submit_count,
+                err_labels=err_labels,
+            )
             st = analyze_code(code_str)
 
             conn.execute(

@@ -23,7 +23,10 @@ from app.db import db_session, init_db
 from app.metrics import (
     TZ_CN,
     clamp,
+    compute_all_kp_mastery,
+    compute_error_matrix,
     compute_io_analysis,
+    compute_kp_prerequisite_graph,
     compute_radar,
     compute_trajectory,
     compute_weak_knowledge_points,
@@ -36,6 +39,7 @@ from app.metrics import (
 from app.report import assemble_report
 from app.rules import attach_blackhole_attributions, evaluate_rules
 from app.sample_data import load_sample_data
+from app.teacher import aggregate_class_bundles, generate_sample_class_bundles
 
 app = FastAPI(title="码迹 CodeTrail", version="2.0")
 
@@ -542,6 +546,41 @@ def list_sessions(
         }
 
 
+@app.get("/api/sessions/{sid}/versions")
+def get_session_versions(sid: int):
+    """Return full code_version timeline for Process Replay & Diff Drawer (v1.1)."""
+    with db_session() as conn:
+        row = conn.execute(
+            """
+            SELECT s.*, q.title AS question_title, q.knowledge_point, q.difficulty, q.time_limit_min
+            FROM session s
+            LEFT JOIN question q ON q.id = s.question_id
+            WHERE s.id = ?
+            """,
+            (sid,),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="作答记录不存在")
+        cvs = conn.execute(
+            "SELECT * FROM code_version WHERE session_id = ? ORDER BY seq ASC, id ASC",
+            (sid,),
+        ).fetchall()
+        versions = []
+        for cv in cvs:
+            d = dict(cv)
+            try:
+                d["error_types"] = json.loads(d["error_types"] or "[]")
+            except Exception:
+                d["error_types"] = []
+            versions.append(d)
+
+        sess = dict(row)
+        sess["question_title"] = sess["question_title"] or f"题目 #{sess['question_id']}"
+        sess["knowledge_point"] = sess["knowledge_point"] or "顺序表"
+        sess["difficulty"] = int(sess["difficulty"] or 3)
+        return {"session": sess, "versions": versions}
+
+
 @app.put("/api/sessions/{sid}")
 def update_session(sid: int, payload: SessionUpdateRequest):
     with db_session() as conn:
@@ -775,6 +814,8 @@ def get_dashboard():
         trajectory = compute_trajectory(sessions, "6w")
         rules = evaluate_rules(conn, sessions, io_data=io_data, trajectory_data=trajectory, persist=False)
         weak_kps = compute_weak_knowledge_points(conn, sessions)
+        error_matrix = compute_error_matrix(sessions)
+        kp_graph = compute_kp_prerequisite_graph(conn, sessions)
         snapshots = list_snapshots(conn)
 
     # Pick comparison baseline: closest snapshot ~6 weeks ago (earliest snapshot if available)
@@ -788,20 +829,46 @@ def get_dashboard():
             ),
         )
 
-    # Current week KPIs (based on latest 7 days of data or current calendar week)
+    # Current week & previous week KPIs for week-over-week delta badges
     now_dt = datetime.now(TZ_CN)
     week_start = (now_dt - timedelta(days=now_dt.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
     this_week = [s for s in sessions if s["dt"] and s["dt"] >= week_start]
+    prev_week = [
+        s for s in sessions
+        if s["dt"] and (week_start - timedelta(days=7)) <= s["dt"] < week_start
+    ]
     if not this_week and sessions:
-        # If imported older history, fall back to most recent 7-day window
         latest_dt = max(s["dt"] for s in sessions if s["dt"])
         this_week = [s for s in sessions if s["dt"] and s["dt"] >= latest_dt - timedelta(days=7)]
+        prev_week = [
+            s for s in sessions
+            if s["dt"] and (latest_dt - timedelta(days=14)) <= s["dt"] < (latest_dt - timedelta(days=7))
+        ]
 
     wk_count = len(this_week)
     wk_valid_dur = [s["duration_s"] / 60.0 for s in this_week if s["duration_s"] > 0]
     wk_avg_min = round(sum(wk_valid_dur) / len(wk_valid_dur), 1) if wk_valid_dur else None
     wk_avg_pass = (
         round(sum(s["best_pass_rate"] for s in this_week) / wk_count, 3) if wk_count > 0 else None
+    )
+
+    prev_count = len(prev_week)
+    prev_dur = [s["duration_s"] / 60.0 for s in prev_week if s["duration_s"] > 0]
+    prev_avg_min = (sum(prev_dur) / len(prev_dur)) if prev_dur else None
+    prev_avg_pass = (
+        (sum(s["best_pass_rate"] for s in prev_week) / prev_count) if prev_count > 0 else None
+    )
+
+    delta_count = (wk_count - prev_count) if (sessions and prev_count > 0) else None
+    delta_avg_min = (
+        round(wk_avg_min - prev_avg_min, 1)
+        if (wk_avg_min is not None and prev_avg_min is not None)
+        else None
+    )
+    delta_avg_pass = (
+        round((wk_avg_pass - prev_avg_pass) * 100.0, 1)
+        if (wk_avg_pass is not None and prev_avg_pass is not None)
+        else None
     )
 
     sample_cnt = sum(1 for s in sessions if s["is_sample"] == 1)
@@ -814,14 +881,33 @@ def get_dashboard():
             "week_count": wk_count if sessions else None,
             "week_avg_min": wk_avg_min,
             "week_avg_pass": wk_avg_pass,
+            "delta_count": delta_count,
+            "delta_avg_min": delta_avg_min,
+            "delta_avg_pass": delta_avg_pass,
         },
         "today_advice": rules[0] if rules else None,
         "rules_count": len(rules),
         "mini_trend": trajectory["weeks"],
         "weak_kps": weak_kps,
+        "error_matrix": error_matrix,
+        "kp_graph": kp_graph,
         "show_sample_badge": sample_cnt > 0 and real_cnt == 0,
         "total_sessions": len(sessions),
     }
+
+
+@app.get("/api/error-matrix")
+def get_error_matrix():
+    with db_session() as conn:
+        sessions = load_enriched_sessions(conn)
+    return compute_error_matrix(sessions)
+
+
+@app.get("/api/kp-graph")
+def get_kp_graph():
+    with db_session() as conn:
+        sessions = load_enriched_sessions(conn)
+        return compute_kp_prerequisite_graph(conn, sessions)
 
 
 @app.get("/api/io-analysis")
@@ -832,8 +918,29 @@ def get_io_analysis(kps: Optional[str] = None):
         io_data = compute_io_analysis(sessions, selected_kps=selected)
         full_io = io_data if not selected else compute_io_analysis(sessions)
         rules = evaluate_rules(conn, sessions, io_data=full_io, persist=False)
-        io_data["blackholes"] = attach_blackhole_attributions(io_data["blackholes"], rules)
+        all_kp = compute_all_kp_mastery(conn, sessions)
+        io_data["blackholes"] = attach_blackhole_attributions(io_data["blackholes"], rules, all_kp)
     return io_data
+
+
+@app.get("/api/teacher/sample-class")
+def get_teacher_sample_class():
+    """Return 12 deterministic anonymous students for instant Teacher/TA class demo (v1.1)."""
+    return generate_sample_class_bundles()
+
+
+@app.post("/api/teacher/aggregate")
+def post_teacher_aggregate(payload: Dict[str, Any]):
+    """Statelessly aggregate multiple uploaded student JSON exports (v1.1)."""
+    bundles = payload.get("bundles")
+    if not isinstance(bundles, list) or len(bundles) == 0:
+        raise HTTPException(status_code=400, detail="请至少上传 1 份有效的学生导出 JSON 文件")
+    if len(bundles) > 100:
+        raise HTTPException(status_code=400, detail="单次最多汇总 100 份学生记录")
+    try:
+        return aggregate_class_bundles(bundles, is_sample=False)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.get("/api/trajectory")
