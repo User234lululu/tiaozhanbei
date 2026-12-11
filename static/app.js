@@ -190,6 +190,22 @@
     }
   }
 
+  function hideAllTooltips() {
+    STATE.charts.forEach((c) => {
+      try {
+        if (c && (!c.isDisposed || !c.isDisposed())) {
+          c.dispatchAction({ type: "hideTip" });
+        }
+      } catch (_) {}
+    });
+  }
+
+  function hideTooltipsReliably() {
+    hideAllTooltips();
+    requestAnimationFrame(hideAllTooltips);
+    setTimeout(hideAllTooltips, 80);
+  }
+
   function initChart(dom) {
     if (!dom) return null;
     if (typeof window.echarts === "undefined") {
@@ -200,6 +216,26 @@
     try {
       const dpr = Math.max(window.devicePixelRatio || 1, 2);
       const inst = window.echarts.init(dom, null, { devicePixelRatio: dpr });
+      // Auto-confine tooltips inside chart bounds & disable pointer capture so mobile overlays are never blocked
+      const origSetOption = inst.setOption.bind(inst);
+      inst.setOption = function (option, ...rest) {
+        if (option && option.tooltip && typeof option.tooltip === "object" && !Array.isArray(option.tooltip)) {
+          if (option.tooltip.confine === undefined) option.tooltip.confine = true;
+          const prevCss = option.tooltip.extraCssText || "";
+          if (!prevCss.includes("pointer-events")) {
+            option.tooltip.extraCssText = (prevCss ? prevCss + ";" : "") + "pointer-events:none;max-width:86vw;white-space:normal;";
+          }
+        }
+        return origSetOption(option, ...rest);
+      };
+      // Tapping empty space inside a chart canvas dismisses sticky touch tooltips
+      try {
+        inst.getZr().on("click", (ev) => {
+          if (!ev.target) {
+            inst.dispatchAction({ type: "hideTip" });
+          }
+        });
+      } catch (_) {}
       STATE.charts.push(inst);
       return inst;
     } catch (e) {
@@ -207,6 +243,18 @@
       return null;
     }
   }
+
+  // Dismiss sticky ECharts tooltips on mobile when tapping outside charts or scrolling
+  document.addEventListener(
+    "touchstart",
+    (e) => {
+      if (!e.target || !e.target.closest || !e.target.closest("canvas")) {
+        hideAllTooltips();
+      }
+    },
+    { passive: true }
+  );
+  window.addEventListener("scroll", hideAllTooltips, { passive: true });
 
   window.addEventListener("resize", () => {
     STATE.charts.forEach((c) => {
@@ -229,6 +277,7 @@
   const sidebarBackdrop = document.getElementById("sidebar-backdrop");
   if (mobileMenuBtn) {
     mobileMenuBtn.addEventListener("click", () => {
+      hideTooltipsReliably();
       const sb = document.getElementById("app-sidebar");
       const open = sb && sb.classList.toggle("open");
       if (sidebarBackdrop) sidebarBackdrop.classList.toggle("hidden", !open);
@@ -244,6 +293,7 @@
   // ---------- Modal Helpers ----------
 
   function openModal(title, bodyHtml, footerHtml) {
+    hideTooltipsReliably();
     document.getElementById("modal-title").textContent = title;
     document.getElementById("modal-body").innerHTML = bodyHtml;
     document.getElementById("modal-footer").innerHTML = footerHtml || "";
@@ -263,6 +313,7 @@
 
   function closeDrawer() {
     document.getElementById("drawer-backdrop").classList.add("hidden");
+    hideTooltipsReliably();
   }
 
   document.getElementById("drawer-close").addEventListener("click", closeDrawer);
@@ -311,6 +362,7 @@
   }
 
   async function openSessionReplayDrawer(sessionId) {
+    hideTooltipsReliably();
     const backdrop = document.getElementById("drawer-backdrop");
     const body = document.getElementById("drawer-body");
     document.getElementById("drawer-title").textContent = "作答过程演化回放";
@@ -2767,6 +2819,7 @@
       ioChart.on("click", (params) => {
         const m = params && params.data && params.data.meta;
         if (m && m.session_id) {
+          hideTooltipsReliably();
           openSessionReplayDrawer(m.session_id);
         }
       });
