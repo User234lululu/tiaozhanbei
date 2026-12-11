@@ -97,6 +97,38 @@ label:has(input[type="radio"]) {
   margin-top: 3px;
 }
 
+.course-switcher {
+  padding: 10px 14px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.course-switcher-label {
+  font-size: 11px;
+  color: #8E9CAB;
+  margin-bottom: 5px;
+  letter-spacing: 0.4px;
+}
+
+.course-select {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.09);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 5px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.course-select:focus {
+  border-color: #A8B4C0;
+}
+
+.course-select option {
+  background: #1F2731;
+  color: #FFFFFF;
+}
+
 .nav-list {
   padding: 12px 0;
   flex: 1;

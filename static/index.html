@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>码迹 CodeTrail · 编程能力成长画像与投入产出分析</title>
-  <link rel="stylesheet" href="/static/style.css?v=7" />
-  <link rel="stylesheet" href="/static/print.css?v=7" media="print" />
+  <link rel="stylesheet" href="/static/style.css?v=9" />
+  <link rel="stylesheet" href="/static/print.css?v=9" media="print" />
   <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -14,7 +14,11 @@
     <aside class="sidebar no-print">
       <div class="brand">
         <div class="brand-name">码迹 CodeTrail</div>
-        <div class="brand-sub">数据结构学习过程画像</div>
+        <div class="brand-sub">多课程编程学习过程画像</div>
+      </div>
+      <div class="course-switcher">
+        <div class="course-switcher-label">当前课程</div>
+        <select id="global-course-select" class="course-select" aria-label="切换课程"></select>
       </div>
       <nav class="nav-list" id="main-nav">
         <a href="#dashboard" class="nav-item" data-page="dashboard">仪表盘</a>
@@ -24,7 +28,7 @@
         <a href="#trajectory" class="nav-item" data-page="trajectory">成长轨迹</a>
         <a href="#teacher" class="nav-item" data-page="teacher">教师汇总</a>
         <a href="#report" class="nav-item" data-page="report">导出报告</a>
-        <a href="#questions" class="nav-item" data-page="questions">题库管理</a>
+        <a href="#questions" class="nav-item" data-page="questions">题库与课程</a>
       </nav>
       <div class="sidebar-footer">
         <div id="sidebar-gcc-status" class="env-pill">环境检测中</div>
@@ -83,6 +87,6 @@
   <!-- Toast Container -->
   <div id="toast-root" class="toast-root no-print"></div>
 
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/app.js?v=9"></script>
 </body>
 </html>

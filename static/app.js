@@ -2,7 +2,12 @@
 (function () {
   "use strict";
 
+  const savedCourse = (function () {
+    try { return localStorage.getItem("codetrail_course_id") || "data_structures"; } catch (_) { return "data_structures"; }
+  })();
+
   const STATE = {
+    courseId: savedCourse,
     status: null,
     charts: [],
     currentPage: "dashboard",
@@ -65,19 +70,27 @@
     trajectory: "成长轨迹",
     teacher: "教师汇总",
     report: "导出报告",
-    questions: "题库管理",
+    questions: "题库与课程",
   };
 
   const PAGE_SUBTITLES = {
-    dashboard: "基于作答过程构建六维能力雷达、8×8 错因热力与先修依赖诊断",
+    dashboard: "基于作答过程构建六维能力雷达、错因热力与先修依赖诊断",
     practice: "计时编码 · gcc 实时编译评测 · 自动记录每次提交的演化轨迹",
     records: "管理作答历史、过程回放 Diff、手动补录与 JSON 导入导出",
     io: "时间投入与学习产出同坐标系诊断，点击任意散点或时间黑洞可回放代码演化",
     trajectory: "按周追踪通过率、耗时与六维能力走势，对比不可变历史快照",
     teacher: "多份学生导出 JSON 匿名聚合，定位班级共性卡点与高频错因（不污染个人数据）",
     report: "支持学生自查版与提交教师版双视角切换，一键 A4 灰度打印导出 PDF",
-    questions: "维护《数据结构》C11 内置题库与标准输入输出测试用例",
+    questions: "管理多课程知识点图谱、课程包 JSON 导入导出与 C11 题库",
   };
+
+  function cq() {
+    return "course_id=" + encodeURIComponent(STATE.courseId || "data_structures");
+  }
+
+  function activeCourseName() {
+    return (STATE.status && STATE.status.active_course && STATE.status.active_course.name) || "数据结构";
+  }
 
   // ---------- Utilities ----------
 
@@ -375,10 +388,28 @@
 
   async function refreshStatus() {
     try {
-      const st = await api("/api/status");
+      const st = await api("/api/status?" + cq());
       STATE.status = st;
+      if (st.active_course && st.active_course.id) {
+        STATE.courseId = st.active_course.id;
+      }
       if (!STATE.io.selectedKps) {
         STATE.io.selectedKps = st.knowledge_points.slice();
+      }
+
+      // Sync left sidebar course switcher
+      const cSel = document.getElementById("global-course-select");
+      if (cSel && st.courses) {
+        const opts = st.courses
+          .map(
+            (c) =>
+              `<option value="${esc(c.id)}" ${STATE.courseId === c.id ? "selected" : ""}>《${esc(c.name)}》(${c.question_count}题)</option>`
+          )
+          .join("");
+        cSel.innerHTML =
+          opts +
+          `<option value="all" ${STATE.courseId === "all" ? "selected" : ""}>全部课程综合</option>`;
+        cSel.value = STATE.courseId;
       }
 
       const badge = document.getElementById("sample-badge");
@@ -404,6 +435,24 @@
     }
   }
 
+  document.getElementById("global-course-select").addEventListener("change", async (e) => {
+    const nextCid = e.target.value;
+    if (nextCid === STATE.courseId) return;
+    STATE.courseId = nextCid;
+    try { localStorage.setItem("codetrail_course_id", nextCid); } catch (_) {}
+    // Reset course-scoped filter/selection caches
+    STATE.io.selectedKps = null;
+    STATE.records.kp = "";
+    STATE.records.page = 1;
+    STATE.qbank.kp = "";
+    STATE.practice.selectedQid = null;
+    STATE.teacher.data = null;
+    STATE.traj.compareSnapId = "";
+    await refreshStatus();
+    toast(`已切换课程：${activeCourseName()}`);
+    renderCurrentRoute();
+  });
+
   const loadSampleBtn = document.getElementById("btn-load-sample");
   loadSampleBtn.addEventListener("click", async () => {
     if (loadSampleBtn.disabled) return;
@@ -411,9 +460,10 @@
     const origText = loadSampleBtn.textContent;
     loadSampleBtn.textContent = "载入中...";
     try {
-      await api("/api/sample/load", { method: "POST" });
+      const info = await api("/api/sample/load?" + cq(), { method: "POST" });
       await refreshStatus();
-      toast("已载入 40 条示例数据（跨越 6 周，种子 20261211）", "success");
+      STATE.io.selectedKps = null;
+      toast(`已为《${info.course_name || activeCourseName()}》载入 ${info.inserted} 条示例数据`, "success");
       renderCurrentRoute();
     } catch (e) {
       toast("载入示例数据失败：" + e.message, "error");
@@ -441,7 +491,7 @@
       } catch (_) {
         throw new Error("文件内容不是有效的 JSON 格式");
       }
-      const res = await api("/api/sessions/import", {
+      const res = await api("/api/sessions/import?" + cq(), {
         method: "POST",
         body: JSON.stringify(parsed),
       });
@@ -493,7 +543,7 @@
     document.getElementById("set-close").onclick = closeModal;
     document.getElementById("set-make-snap").onclick = async () => {
       try {
-        await api("/api/snapshots", { method: "POST" });
+        await api("/api/snapshots?" + cq(), { method: "POST" });
         toast("已生成不可变能力快照", "success");
         closeModal();
         renderCurrentRoute();
@@ -502,10 +552,10 @@
       }
     };
     document.getElementById("set-clear-sample").onclick = async () => {
-      if (!confirm("确认清空全部示例数据记录吗？真实作答记录将保留。")) return;
-      await api("/api/sample/clear", { method: "POST" });
+      if (!confirm(`确认清空《${activeCourseName()}》的示例数据记录吗？真实作答记录将保留。`)) return;
+      await api("/api/sample/clear?" + cq(), { method: "POST" });
       await refreshStatus();
-      toast("已清空示例数据", "success");
+      toast("已清空当前课程示例数据", "success");
       closeModal();
       renderCurrentRoute();
     };
@@ -637,10 +687,11 @@
         },
       },
       grid: {
-        left: isCompact ? 62 : 70,
+        left: 12,
         right: 16,
         top: 12,
-        bottom: isCompact ? 54 : 62,
+        bottom: 10,
+        containLabel: true,
       },
       xAxis: {
         type: "category",
@@ -705,12 +756,14 @@
         name: n.name,
         x: n.x,
         y: n.y,
-        symbolSize: 54,
+        symbol: "roundRect",
+        symbolSize: [Math.max(66, Math.min(104, n.name.length * 13 + 20)), 38],
         meta: n,
         itemStyle: {
           color: col,
           borderColor: "#FFFFFF",
           borderWidth: 2,
+          borderRadius: 6,
         },
         label: {
           show: true,
@@ -786,7 +839,10 @@
     const container = document.getElementById("page-container");
     container.innerHTML = `<div class="empty-state">正在加载仪表盘数据...</div>`;
 
-    const [dash, diag] = await Promise.all([api("/api/dashboard"), api("/api/diagnosis")]);
+    const [dash, diag] = await Promise.all([
+      api("/api/dashboard?" + cq()),
+      api("/api/diagnosis?" + cq()),
+    ]);
     const radar = dash.radar;
     const isEmpty = dash.total_sessions === 0;
     const notEnough = !radar.ready;
@@ -1094,7 +1150,7 @@
     const container = document.getElementById("page-container");
     container.innerHTML = `<div class="empty-state">正在加载题库...</div>`;
 
-    const qRes = await api("/api/questions");
+    const qRes = await api("/api/questions?" + cq());
     STATE.practice.questions = qRes.items || [];
     if (!STATE.practice.questions.length) {
       container.innerHTML = `<div class="card empty-state">题库暂无题目，请先前往题库管理新增题目。</div>`;
@@ -1533,7 +1589,7 @@
   // ---------- S3 Manual Entry Modal (§3.1 & TC01) ----------
 
   async function openManualEntryModal(preselectQid) {
-    const qRes = await api("/api/questions");
+    const qRes = await api("/api/questions?" + cq());
     const questions = qRes.items || [];
     const errLabels = (STATE.status && STATE.status.error_labels) || [];
 
@@ -1631,6 +1687,7 @@
     const container = document.getElementById("page-container");
     const r = STATE.records;
     const qs = new URLSearchParams({
+      course_id: STATE.courseId || "data_structures",
       sort_by: r.sortBy,
       sort_order: r.sortOrder,
       page: String(r.page),
@@ -1772,7 +1829,7 @@
     document.getElementById("rec-import").onclick = triggerGlobalImport;
     document.getElementById("rec-export").onclick = async () => {
       try {
-        const exp = await api("/api/sessions/export");
+        const exp = await api("/api/sessions/export?" + cq());
         const blob = new Blob([JSON.stringify(exp, null, 2)], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -2296,7 +2353,7 @@
 
     container.innerHTML = `<div class="empty-state">正在加载投入产出分析...</div>`;
     // Fetch full dataset ONCE on page entry; subsequent filter/toggle clicks run locally in <1ms
-    const fullIoData = await api("/api/io-analysis");
+    const fullIoData = await api("/api/io-analysis?" + cq());
 
     const kpChips = allKps
       .map((kp) => {
@@ -2475,7 +2532,7 @@
     const reqId = ++_trajReqSeq;
     const container = document.getElementById("page-container");
     const tr = STATE.traj;
-    const data = await api(`/api/trajectory?range_filter=${encodeURIComponent(tr.range)}`);
+    const data = await api(`/api/trajectory?${cq()}&range_filter=${encodeURIComponent(tr.range)}`);
     if (reqId !== _trajReqSeq || STATE.currentPage !== "trajectory") return;
 
     disposeCharts();
@@ -2697,7 +2754,7 @@
       if (makeSnapBtn.disabled) return;
       makeSnapBtn.disabled = true;
       try {
-        await api("/api/snapshots", { method: "POST" });
+        await api("/api/snapshots?" + cq(), { method: "POST" });
         toast("已生成当前时刻的能力快照", "success");
         renderTrajectory();
       } catch (e) {
@@ -2716,7 +2773,7 @@
     if (!STATE.teacher.data) {
       container.innerHTML = `<div class="empty-state">正在加载示例班级聚合视图...</div>`;
       try {
-        STATE.teacher.data = await api("/api/teacher/sample-class");
+        STATE.teacher.data = await api("/api/teacher/sample-class?" + cq());
       } catch (e) {
         container.innerHTML = `<div class="card empty-state" style="color:var(--danger);">加载失败：${esc(e.message)}</div>`;
         return;
@@ -2860,7 +2917,7 @@
             sessions: parsed.sessions || [],
           });
         }
-        const res = await api("/api/teacher/aggregate", {
+        const res = await api("/api/teacher/aggregate?" + cq(), {
           method: "POST",
           body: JSON.stringify({ bundles }),
         });
@@ -2877,8 +2934,8 @@
       if (tSampleBtn.disabled) return;
       tSampleBtn.disabled = true;
       try {
-        STATE.teacher.data = await api("/api/teacher/sample-class");
-        toast("已载入 12 位匿名学生示例班级", "success");
+        STATE.teacher.data = await api("/api/teacher/sample-class?" + cq());
+        toast(`已载入《${activeCourseName()}》12 位匿名学生示例班级`, "success");
         disposeCharts();
         renderTeacher();
       } finally {
@@ -3043,7 +3100,7 @@
     let rep = cachedRep;
     if (!rep) {
       container.innerHTML = `<div class="empty-state">正在装配报告数据...</div>`;
-      rep = await api("/api/report");
+      rep = await api("/api/report?" + cq());
     }
     disposeCharts();
     const st = STATE.status;
@@ -3345,10 +3402,101 @@
     }
   }
 
-  // ---------- P7: Question Bank Management (§4.1.1 & §7.8) ----------
+  // ---------- P7: Question Bank & Course Pack Management (§4.1.1 & §7.8 + v1.2) ----------
+
+  function openCreateCourseModal() {
+    openModal(
+      "新建自定义课程包",
+      `
+      <div class="form-field">
+        <label>课程名称</label>
+        <input type="text" id="cm-name" placeholder="例如：操作系统实验 / 计算机网络编程" />
+      </div>
+      <div class="form-field">
+        <label>课程简介（可选）</label>
+        <input type="text" id="cm-desc" placeholder="例如：面向大三的进程调度、内存分配与文件系统 C 语言实验" />
+      </div>
+      <div class="form-field">
+        <label>知识点列表（逗号或顿号分隔，2–16 项）</label>
+        <input type="text" id="cm-kps" placeholder="进程调度, 信号量与同步, 死锁检测, 虚拟内存, 文件系统" />
+      </div>
+      <div class="form-field">
+        <label>先修依赖关系（可选，每行一条，格式：前置知识点->后续知识点）</label>
+        <textarea id="cm-prereqs" rows="4" placeholder="进程调度->信号量与同步&#10;信号量与同步->死锁检测&#10;进程调度->虚拟内存"></textarea>
+      </div>
+      <div class="form-field">
+        <label>指针/高难核心知识点（可选，逗号分隔，用于 R2 与黑洞归因）</label>
+        <input type="text" id="cm-ptrs" placeholder="信号量与同步, 虚拟内存" />
+      </div>
+      `,
+      `
+      <button class="btn btn-outline" id="cm-cancel">取消</button>
+      <button class="btn btn-primary" id="cm-save">创建并切换课程</button>
+      `
+    );
+
+    document.getElementById("cm-cancel").onclick = closeModal;
+    document.getElementById("cm-save").onclick = async () => {
+      const name = document.getElementById("cm-name").value.trim();
+      const desc = document.getElementById("cm-desc").value.trim();
+      const kps = document
+        .getElementById("cm-kps")
+        .value.split(/[,，、\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const ptrs = document
+        .getElementById("cm-ptrs")
+        .value.split(/[,，、\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const prereqs = {};
+      kps.forEach((k) => { prereqs[k] = []; });
+      document
+        .getElementById("cm-prereqs")
+        .value.split("\n")
+        .forEach((ln) => {
+          const parts = ln.split(/->|→/).map((s) => s.trim());
+          if (parts.length === 2 && parts[0] && parts[1] && prereqs[parts[1]]) {
+            if (!prereqs[parts[1]].includes(parts[0])) prereqs[parts[1]].push(parts[0]);
+          }
+        });
+
+      try {
+        const res = await api("/api/courses", {
+          method: "POST",
+          body: JSON.stringify({
+            name,
+            description: desc,
+            knowledge_points: kps,
+            prerequisites: prereqs,
+            pointer_kps: ptrs,
+          }),
+        });
+        STATE.courseId = res.course.id;
+        try { localStorage.setItem("codetrail_course_id", STATE.courseId); } catch (_) {}
+        STATE.io.selectedKps = null;
+        STATE.qbank.kp = "";
+        await refreshStatus();
+        closeModal();
+        toast(`已创建课程《${res.course.name}》，现在可以为其添加题目或导入题库`, "success");
+        renderQuestions();
+      } catch (e) {
+        toast("创建课程失败：" + e.message, "error");
+      }
+    };
+  }
 
   function openQuestionModal(existing) {
-    const kps = (STATE.status && STATE.status.knowledge_points) || [];
+    const courses = (STATE.status && STATE.status.courses) || [];
+    const targetCourseId = existing
+      ? existing.course_id || "data_structures"
+      : STATE.courseId === "all"
+      ? "data_structures"
+      : STATE.courseId;
+    const courseObj = courses.find((c) => c.id === targetCourseId) || (STATE.status && STATE.status.active_course);
+    const kps = (courseObj && courseObj.knowledge_points) || (STATE.status && STATE.status.knowledge_points) || [];
+
     const tcLines = existing && existing.testcases
       ? existing.testcases
           .map((t) => `${(t.input || "").replace(/\n/g, "\\n")}|${(t.expected || "").replace(/\n/g, "\\n")}`)
@@ -3356,7 +3504,7 @@
       : "5\\n1 2 3 4 5\\n|5 4 3 2 1";
 
     openModal(
-      existing ? `编辑题目 · ${existing.title}` : "新增题目",
+      existing ? `编辑题目 · ${existing.title}` : `新增题目（归属《${courseObj ? courseObj.name : activeCourseName()}》）`,
       `
       <div class="form-field">
         <label>题目名称</label>
@@ -3436,6 +3584,7 @@
 
       const payload = {
         title,
+        course_id: targetCourseId,
         knowledge_point: document.getElementById("qm-kp").value,
         difficulty: parseInt(document.getElementById("qm-diff").value, 10),
         time_limit_min: parseInt(document.getElementById("qm-limit").value || "30", 10),
@@ -3474,13 +3623,26 @@
     const reqId = ++_qbankReqSeq;
     const container = document.getElementById("page-container");
     const qb = STATE.qbank;
-    const qs = new URLSearchParams();
+    const qs = new URLSearchParams({ course_id: STATE.courseId || "data_structures" });
     if (qb.kp) qs.set("knowledge_point", qb.kp);
     if (qb.difficulty) qs.set("difficulty", qb.difficulty);
 
-    const data = await api("/api/questions" + (qs.toString() ? "?" + qs.toString() : ""));
+    const data = await api("/api/questions?" + qs.toString());
     if (reqId !== _qbankReqSeq || STATE.currentPage !== "questions") return;
-    const kps = (STATE.status && STATE.status.knowledge_points) || [];
+    const st = STATE.status;
+    const activeCourse = st.active_course;
+    const kps = st.knowledge_points || [];
+    const kpColors = (st.palette && st.palette.kp_colors) || {};
+
+    const kpTagsHtml = kps
+      .map(
+        (kp) =>
+          `<span class="kp-chip" style="cursor:default;"><span class="kp-dot" style="background:${kpColors[kp] || "#2F3B4A"};"></span><span>${esc(kp)}</span></span>`
+      )
+      .join("");
+
+    const canDeleteCourse = activeCourse && !activeCourse.is_builtin && !activeCourse.is_all;
+    const canExportCourse = activeCourse && !activeCourse.is_all;
 
     const rowsHtml = data.items.length
       ? data.items
@@ -3502,9 +3664,27 @@
             </tr>`
           )
           .join("")
-      : `<tr><td colspan="8" class="empty-state">暂无匹配题目</td></tr>`;
+      : `<tr><td colspan="8" class="empty-state">当前课程暂无匹配题目，可点击「新增题目」或导入课程包</td></tr>`;
 
     container.innerHTML = `
+      <div class="card" style="margin-bottom:16px;">
+        <div class="toolbar" style="margin-bottom:8px;">
+          <div>
+            <strong style="font-size:15px;color:var(--primary);">当前课程：《${esc(activeCourse.name)}》</strong>
+            <span class="tag" style="margin-left:6px;">${activeCourse.is_all ? "跨课程聚合" : activeCourse.is_builtin ? "内置课程" : "自定义课程"}</span>
+            <div class="muted-text" style="margin-top:4px;">${esc(activeCourse.description || "可配置知识点集合与先修依赖图谱")}</div>
+          </div>
+          <div class="toolbar-group">
+            <button id="cp-create" class="btn btn-primary btn-sm">新建自定义课程</button>
+            <button id="cp-import" class="btn btn-outline btn-sm">导入课程包 JSON</button>
+            <input type="file" id="cp-import-file" accept=".json,application/json" class="hidden" />
+            ${canExportCourse ? `<button id="cp-export" class="btn btn-outline btn-sm">导出当前课程包</button>` : ""}
+            ${canDeleteCourse ? `<button id="cp-delete" class="btn btn-danger-outline btn-sm">删除自定义课程</button>` : ""}
+          </div>
+        </div>
+        <div class="kp-filter-bar">${kpTagsHtml}</div>
+      </div>
+
       <div class="card">
         <div class="toolbar">
           <div class="toolbar-group">
@@ -3529,6 +3709,72 @@
         </table>
       </div>
     `;
+
+    // Course pack actions
+    document.getElementById("cp-create").onclick = openCreateCourseModal;
+    const cpFileInp = document.getElementById("cp-import-file");
+    document.getElementById("cp-import").onclick = () => {
+      cpFileInp.value = "";
+      cpFileInp.click();
+    };
+    cpFileInp.addEventListener("change", async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      try {
+        const parsed = JSON.parse(await f.text());
+        const res = await api("/api/courses/import", {
+          method: "POST",
+          body: JSON.stringify(parsed),
+        });
+        STATE.courseId = res.course.id;
+        try { localStorage.setItem("codetrail_course_id", STATE.courseId); } catch (_) {}
+        STATE.io.selectedKps = null;
+        STATE.qbank.kp = "";
+        await refreshStatus();
+        toast(`已导入课程《${res.course.name}》（含 ${res.imported_questions} 道题）`, "success");
+        renderQuestions();
+      } catch (err) {
+        toast("课程包导入失败：" + err.message, "error");
+      }
+    });
+
+    const cpExpBtn = document.getElementById("cp-export");
+    if (cpExpBtn) {
+      cpExpBtn.onclick = async () => {
+        try {
+          const pack = await api(`/api/courses/${encodeURIComponent(activeCourse.id)}/export`);
+          const blob = new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `codetrail-course-${activeCourse.id}.json`;
+          a.click();
+          URL.revokeObjectURL(url);
+          toast(`已导出《${activeCourse.name}》课程包 JSON`, "success");
+        } catch (err) {
+          toast("导出失败：" + err.message, "error");
+        }
+      };
+    }
+
+    const cpDelBtn = document.getElementById("cp-delete");
+    if (cpDelBtn) {
+      cpDelBtn.onclick = async () => {
+        if (!confirm(`确认删除自定义课程《${activeCourse.name}》及其全部题目吗？`)) return;
+        try {
+          await api(`/api/courses/${encodeURIComponent(activeCourse.id)}`, { method: "DELETE" });
+          STATE.courseId = "data_structures";
+          try { localStorage.setItem("codetrail_course_id", "data_structures"); } catch (_) {}
+          STATE.io.selectedKps = null;
+          STATE.qbank.kp = "";
+          await refreshStatus();
+          toast("自定义课程已删除", "success");
+          renderQuestions();
+        } catch (err) {
+          toast("删除失败：" + err.message, "error");
+        }
+      };
+    }
 
     document.getElementById("qb-kp").addEventListener("change", (e) => {
       qb.kp = e.target.value;
