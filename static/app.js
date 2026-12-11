@@ -450,6 +450,9 @@
       if (st.public_demo) {
         gccEl.textContent = "公网安全演示模式";
         gccEl.classList.add("warn");
+      } else if (st.cloud_mode && st.gcc && st.gcc.available) {
+        gccEl.textContent = "云端 gcc 沙盒就绪";
+        gccEl.classList.remove("warn");
       } else if (st.gcc && st.gcc.available) {
         gccEl.textContent = "gcc 就绪";
         gccEl.classList.remove("warn");

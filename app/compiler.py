@@ -8,7 +8,33 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from app.analysis import analyze_code, map_error_label
-from app.config import CASE_TIMEOUT_S, COMPILE_TIMEOUT_S
+from app.config import CASE_TIMEOUT_S, CLOUD_MODE, COMPILE_TIMEOUT_S
+
+_CLOUD_FORBIDDEN_RE = re.compile(
+    r"\b(system|popen|pclose|execv|execl|execve|execvp|fork|vfork|clone|kill|socket|connect|bind|listen|dlopen)\s*\("
+    r"|#\s*include\s*<\s*(?:unistd|sys/socket|netinet/in|arpa/inet|fcntl|dlfcn|windows)\.h\s*>"
+)
+
+
+def _make_linux_preexec():
+    """Apply strict POSIX resource limits (CPU, RAM, file size, FDs) to compiled C binaries."""
+    if os.name != "posix":
+        return None
+    try:
+        import resource
+    except Exception:
+        return None
+
+    def _limit():
+        try:
+            resource.setrlimit(resource.RLIMIT_CPU, (CASE_TIMEOUT_S + 1, CASE_TIMEOUT_S + 1))
+            resource.setrlimit(resource.RLIMIT_AS, (128 * 1024 * 1024, 128 * 1024 * 1024))
+            resource.setrlimit(resource.RLIMIT_FSIZE, (1024 * 1024, 1024 * 1024))
+            resource.setrlimit(resource.RLIMIT_NOFILE, (32, 32))
+        except Exception:
+            pass
+
+    return _limit
 
 _GCC_DIAG_RE = re.compile(
     r"main\.c:(\d+):(?:\d+:)?\s+(fatal error|error|warning):\s+(.*)"
@@ -110,6 +136,31 @@ def compile_and_run(
 ) -> Dict[str, Any]:
     """Compile C11 code via gcc and run all test cases in an isolated temp dir."""
     static_stats = analyze_code(code)
+    if CLOUD_MODE:
+        m_forbid = _CLOUD_FORBIDDEN_RE.search(code or "")
+        if m_forbid:
+            return {
+                "gcc_available": True,
+                "compile_ok": False,
+                "compile_timeout": False,
+                "errors": [
+                    {
+                        "line": 1,
+                        "severity": "error",
+                        "label": "运行期错误",
+                        "message": f"云端评测沙盒禁止使用系统调用或受限头文件：{m_forbid.group(0).strip()}",
+                    }
+                ],
+                "warnings": [],
+                "error_count": 1,
+                "error_types": ["运行期错误"],
+                "pass_cases": 0,
+                "total_cases": len(testcases),
+                "pass_rate": 0.0,
+                "case_results": [],
+                "static_stats": static_stats,
+            }
+
     gcc_path = gcc_executable or shutil.which("gcc")
     if not gcc_path:
         return {
@@ -236,6 +287,7 @@ def compile_and_run(
                     encoding="utf-8",
                     errors="replace",
                     timeout=CASE_TIMEOUT_S,
+                    preexec_fn=_make_linux_preexec(),
                 )
                 if run_proc.returncode != 0:
                     label = "指针与内存" if _is_segfault(run_proc.returncode) else "运行期错误"

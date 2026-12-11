@@ -13,6 +13,7 @@ from app.analysis import analyze_code
 from app.compiler import compile_and_run, detect_gcc
 from app.config import (
     ALL_COURSES_ID,
+    CLOUD_MODE,
     DB_PATH,
     DEFAULT_COURSE_ID,
     ERROR_LABELS,
@@ -165,6 +166,14 @@ def get_status(course_id: str = DEFAULT_COURSE_ID):
             "version": "公开演示模式已禁用远程代码执行（保障主机安全）",
         }
         exposed_db_path = "data/codetrail.db（公开演示模式已隐藏本机绝对路径）"
+    elif CLOUD_MODE:
+        raw_gcc = detect_gcc()
+        gcc_info = {
+            "available": raw_gcc["available"],
+            "path": "云端受限沙盒（gcc -std=c11）" if raw_gcc["available"] else None,
+            "version": raw_gcc["version"],
+        }
+        exposed_db_path = "data/codetrail.db（云端持久化存储）"
     else:
         gcc_info = detect_gcc()
         exposed_db_path = str(DB_PATH)
@@ -210,6 +219,7 @@ def get_status(course_id: str = DEFAULT_COURSE_ID):
     return {
         "gcc": gcc_info,
         "public_demo": PUBLIC_DEMO_MODE,
+        "cloud_mode": CLOUD_MODE,
         "active_course": ctx,
         "courses": courses,
         "sample_count": sample_cnt,
@@ -250,8 +260,8 @@ def api_create_course(payload: CourseCreateIn):
 
 @app.delete("/api/courses/{course_id}")
 def api_delete_course(course_id: str):
-    if PUBLIC_DEMO_MODE:
-        raise HTTPException(status_code=403, detail="公开演示模式下不允许删除课程")
+    if PUBLIC_DEMO_MODE or CLOUD_MODE:
+        raise HTTPException(status_code=403, detail="公开/云端模式下不允许删除课程")
     with db_session() as conn:
         row = conn.execute("SELECT id, is_builtin FROM course WHERE id = ?", (course_id,)).fetchone()
         if not row:
@@ -416,8 +426,8 @@ def update_question(qid: int, payload: QuestionIn):
 
 @app.delete("/api/questions/{qid}")
 def delete_question(qid: int):
-    if PUBLIC_DEMO_MODE:
-        raise HTTPException(status_code=403, detail="公开演示模式下不允许删除内置题库题目")
+    if PUBLIC_DEMO_MODE or CLOUD_MODE:
+        raise HTTPException(status_code=403, detail="公开/云端模式下不允许删除内置题库题目")
     with db_session() as conn:
         exists = conn.execute("SELECT id FROM question WHERE id = ?", (qid,)).fetchone()
         if not exists:
@@ -1202,8 +1212,8 @@ def api_clear_sample(course_id: str = DEFAULT_COURSE_ID):
 
 @app.post("/api/data/clear-all")
 def api_clear_all():
-    if PUBLIC_DEMO_MODE:
-        raise HTTPException(status_code=403, detail="公开演示模式下已禁用清空全库操作")
+    if PUBLIC_DEMO_MODE or CLOUD_MODE:
+        raise HTTPException(status_code=403, detail="公开/云端模式下已禁用清空全库操作")
     with db_session() as conn:
         conn.execute("DELETE FROM session")
         conn.execute("DELETE FROM snapshot")

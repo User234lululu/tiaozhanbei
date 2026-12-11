@@ -1,0 +1,8 @@
+.git
+__pycache__
+*.pyc
+data/*.db
+data/*.db-*
+tools/
+start.bat
+start_public_demo.bat

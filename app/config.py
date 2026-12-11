@@ -29,8 +29,11 @@ KP_COLOR_POOL = [
     "#7A6F8E",
 ]
 
-# Safety switch for public demo sharing: disables remote gcc execution & destructive deletes
+# Safety switches:
+# PUBLIC_DEMO_MODE=1: for sharing a personal laptop via tunnel (disables gcc execution completely)
+# CLOUD_MODE=1: for dedicated Linux cloud server (enables sandboxed gcc with rlimits + syscall guard, blocks destructive deletes)
 PUBLIC_DEMO_MODE = os.environ.get("CODETRAIL_PUBLIC_DEMO", "0").strip() in ("1", "true", "True", "yes")
+CLOUD_MODE = os.environ.get("CODETRAIL_CLOUD_MODE", "0").strip() in ("1", "true", "True", "yes")
 
 # §8.1 Algorithm thresholds
 PIT_MIN_SESSIONS = 5
