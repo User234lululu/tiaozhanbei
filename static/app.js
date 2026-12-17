@@ -82,7 +82,7 @@
   const PAGE_SUBTITLES = {
     dashboard: "基于作答过程构建六维能力雷达、错因热力与先修依赖诊断",
     practice: "计时编码 · gcc 实时编译评测 · 自动记录每次提交的演化轨迹",
-    records: "管理作答历史、过程回放 Diff、手动补录与 JSON 导入导出",
+    records: "管理作答历史、代码修改对比回放、手动补录与 JSON 导入导出",
     io: "时间投入与学习产出同坐标系诊断，点击任意散点或时间黑洞可回放代码演化",
     trajectory: "按周追踪通过率、耗时与六维能力走势，对比不可变历史快照",
     teacher: "多份学生导出 JSON 匿名聚合，定位班级共性卡点与高频错因（不污染个人数据）",
@@ -450,7 +450,7 @@
 
           <div class="toolbar" style="margin-bottom:8px;">
             <div class="tabs">
-              <button class="tab-btn ${diffMode === "diff" ? "active" : ""}" id="dr-mode-diff" ${prev ? "" : "disabled"}>与上一版本 Diff 对比</button>
+              <button class="tab-btn ${diffMode === "diff" ? "active" : ""}" id="dr-mode-diff" ${prev ? "" : "disabled"}>与上一版本逐行对比</button>
               <button class="tab-btn ${diffMode === "full" ? "active" : ""}" id="dr-mode-full">完整源码</button>
             </div>
             <span class="muted-text">${prev && diffMode === "diff" ? `对比：第 ${prev.seq} 版 → 第 ${cur.seq} 版` : `第 ${cur.seq} 版完整代码`}</span>
