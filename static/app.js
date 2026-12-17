@@ -4214,31 +4214,31 @@
     practice: [
       {
         icon: "01",
-        title: "欢迎使用「码迹」· 课程与导航",
+        title: "选择课程与切换页面",
         selectors: ["#global-course-select", "#main-nav"],
-        desc: "左侧顶部可在《数据结构》《C语言程序设计基础》《算法设计与分析》及全课程综合视图间切换；下方导航按「先作答采集 → 再看画像与投入产出」顺序排布。",
-        tip: "首次体验也可以先点击右上角「载入示例数据」，立刻在各页面查看完整的雷达、热力图与时间黑洞分析效果。",
+        desc: "在左上角切换要练习的课程，在左侧导航栏切换不同功能：先在这里「作答」，再去「仪表盘」「投入产出」等页面查看分析结果。",
+        tip: "想先看完整图表效果，可以直接点右上角「载入示例数据」。",
       },
       {
         icon: "02",
-        title: "选题与标准测试用例",
+        title: "选题与查看测试用例",
         selectors: ["#p2-q-select", ".practice-left"],
-        desc: "在顶部下拉框切换当前课程的 C 语言编程题，左侧卡片展示题目要求与 3 组覆盖常规和边界情况的标准输入输出用例。",
-        tip: "所有内置 72 道题、216 组用例均已通过真实 gcc 编译校验，保证题意与期望输出准确可用。",
+        desc: "在顶部下拉框选择题目，左侧会显示题目要求和 3 组标准输入输出样例，方便你核对思路和边界条件。",
+        tip: "可以根据当前章节挑题练，也可以从仪表盘点击薄弱知识点跳过来。",
       },
       {
         icon: "03",
-        title: "在线编辑器与注释骨架开关",
+        title: "编写代码与参考辅助",
         selectors: ["#p2-toggle-comments", "#p2-btn-ref-code", "#p2-editor"],
-        desc: "编辑区内置按知识点定制的 C 语言代码骨架，支持一键显示或隐藏模板注释；底部状态栏实时统计有效代码行与注释率。",
-        tip: "卡壳时可点「查看参考代码」，系统会自动勾选“本次查阅了资料”，确保学情画像真实客观。",
+        desc: "中间是 C 语言代码编辑区，默认载入题目基础框架；顶部可勾选是否显示提示注释，或点击「重置骨架」恢复初始代码。",
+        tip: "卡住时可点「查看参考代码」，系统会自动记录查阅状态。",
       },
       {
         icon: "04",
-        title: "计时评测与报错行直跳",
+        title: "计时提交与查看报错",
         selectors: ["#p2-btn-start", "#p2-timer", "#p2-error-list"],
-        desc: "点击「开始作答并计时」后即可调用真实 gcc 在安全沙盒中编译并评测 3 组用例；每次提交的代码版本与 8 类错因都会自动沉淀。",
-        tip: "如果编译报错，点击右侧报错卡片即可让编辑器光标自动跳转并高亮对应源码行。",
+        desc: "点击「开始作答并计时」后即可编写并提交评测，右侧会显示用时、测试用例通过情况和详细编译报错。",
+        tip: "点击任意一条报错信息，编辑器光标会自动跳到对应代码行。",
       },
     ],
     dashboard: [
@@ -4246,125 +4246,125 @@
         icon: "01",
         title: "六维编程能力雷达",
         selectors: ["#dash-radar-chart", "#dash-axis-pills"],
-        desc: "系统从你的作答过程提取 11 项细粒度过程指标，归一化合成「编译、调试、算法、规范、稳定性、学习速度」六维能力雷达。",
-        tip: "点击雷达下方的任意维度标签（如“编译能力”），即可弹窗查看实时计算公式、原始指标读数与样本数。",
+        desc: "这里综合展示你在编译、调试、算法实现、代码规范、稳定性和学习速度六个维度上的当前得分。",
+        tip: "点击雷达下方的任意维度标签，可以查看对应的计算公式和原始统计数据。",
       },
       {
         icon: "02",
-        title: "8×8 知识点 × 错因热力矩阵",
+        title: "知识点 × 错因热力图",
         selectors: ["#dash-error-heatmap"],
-        desc: "纵轴是课程知识点，横轴是 8 类编译与运行错误；颜色越深代表该位置反复出错次数越多，一眼锁定高频短板。",
-        tip: "鼠标悬停任意色块可查看该知识点对应错因的具体出现次数。",
+        desc: "纵轴是知识点，横轴是常见报错类型；格子颜色越深，说明你在该知识点下这类错误出现得越多。",
+        tip: "鼠标移到任意格子上，可以查看具体的出错次数。",
       },
       {
         icon: "03",
-        title: "先修依赖图谱与定向练习",
+        title: "先修依赖与掌握度图谱",
         selectors: ["#dash-kp-graph"],
-        desc: "按课程先修顺序分层展示各知识点掌握度（绿 ≥ 65%、橙 45–65%、红 < 45%），帮助定位高阶卡点背后的前置薄弱根因。",
-        tip: "直接点击图谱中的任意红色或橙色节点，即可一键跳转「作答」页刷对应知识点的强化题。",
+        desc: "按知识点的先后依赖顺序展示掌握度（绿色较好、橙色一般、红色偏弱），帮你判断难题卡住是不是因为前置基础没打牢。",
+        tip: "直接点击任意红色或橙色节点，即可跳去练习对应知识点的题目。",
       },
     ],
     records: [
       {
         icon: "01",
-        title: "多维筛选与导入导出",
+        title: "筛选记录与导入导出",
         selectors: ["#rec-kp", "#rec-export", "#rec-manual"],
-        desc: "可按知识点、难度和日期范围快速筛选全部作答记录；支持将个人记录导出为轻量 JSON 发给老师，或手工补录线下练习。",
-        tip: "导出的 JSON 仅含结构化作答指标，不含敏感个人信息，可直接用于「教师汇总」页面。",
+        desc: "可按知识点、难度和日期筛选历史作答；点击「导出」可保存记录交给老师汇总，也可以点「手工补录」添加线下练习。",
+        tip: "导出的是轻量 JSON 文件，可以直接在「教师汇总」页导入分析。",
       },
       {
         icon: "02",
-        title: "作答明细与代码演化回放",
+        title: "作答明细与过程回放",
         selectors: [".table-wrap"],
-        desc: "表格沉淀了每次练习的耗时、提交轮次、最高通过率与核心错因；点击任意记录右侧的「回放」按钮即可滑出行级 Diff 对比抽屉。",
-        tip: "通过回放抽屉可以清晰复盘“从哪一行报错卡住、又是如何一步步改对的”。",
+        desc: "这里按时间列出每次作答的耗时、提交次数、通过率和主要错因。",
+        tip: "点击每行右侧的「回放」按钮，可以查看当时每次提交的代码修改对比。",
       },
     ],
     io: [
       {
         icon: "01",
-        title: "知识点瞬时筛选与视图开关",
-        selectors: ["#io-select-all", "#io-toggle-inflect"],
-        desc: "勾选任意知识点芯片会在客户端本地 <1 毫秒瞬时重绘，无卡顿闪烁；右侧可自由开/关「边际拐点线」与「四象限标注」。",
-        tip: "想专注分析某个薄弱章节时，先点「清空」再单独勾选该知识点即可。",
+        title: "筛选知识点与显示选项",
+        selectors: [".toolbar"],
+        desc: "勾选或取消左侧的知识点标签，可以只看你关心的章节；右侧复选框用来控制是否显示「拐点线」和「象限标注」。",
+        tip: "想单独看某一个章节时，先点「清空」再勾选那个知识点即可。",
       },
       {
         icon: "02",
-        title: "投入产出四象限与边际拐点",
+        title: "投入产出四象限图",
         selectors: ["#io-scatter-chart"],
-        desc: "以你自己的耗时中位数和通过率中位数划分「高效、深耕、敷衍、卡点」四区；菱形标记给出对数拟合的止损拐点时间。",
-        tip: "点击图上任意一个散点，右侧立即滑出该次作答的「代码演化 Diff 回放抽屉」。",
+        desc: "横轴是单题耗时，纵轴是通过率，虚线按你的中位数把练习分为「高效、深耕、敷衍、卡点」四个区域；菱形标记提示建议止损的耗时拐点。",
+        tip: "点击图上的任意一个圆点，可以直接打开该次作答的代码修改回放。",
       },
       {
         icon: "03",
-        title: "拐点结论与时间黑洞清单",
+        title: "拐点提示与时间黑洞",
         selectors: ["#io-marginal-box", "#io-bh-tbody"],
-        desc: "系统自动筛选「耗时超同知识点中位数 2 倍且通过率 <50%」的前 5 项时间黑洞，并沿先修依赖图给出前置回补建议。",
-        tip: "点击黑洞清单中的「过程回放」，直接查看当时卡在哪一行代码。",
+        desc: "这里汇总了各知识点的建议止损时间，以及“耗时很长但通过率偏低”的重点卡点题目。",
+        tip: "点击列表右侧的「过程回放」，可以复盘当时卡在哪一步。",
       },
     ],
     trajectory: [
       {
         icon: "01",
-        title: "周度成长趋势与时间窗口",
+        title: "查看周度变化趋势",
         selectors: ["#traj-range", "#traj-chart"],
-        desc: "按 4 周 / 6 周 / 12 周或全部窗口追踪周均通过率、单题耗时与六维能力走势，自动计算周度学习斜率。",
-        tip: "如果连续 3 周学习斜率为负，系统会自动触发 R8 状态下滑预警并建议微调题目难度。",
+        desc: "在顶部切换最近 4 周、6 周、12 周或全部时间，查看每周平均通过率、耗时与各维度能力的变化曲线。",
+        tip: "可以用它观察一段时间内自己的进步速度或状态波动。",
       },
       {
         icon: "02",
-        title: "不可变历史快照对比",
+        title: "保存并对比历史快照",
         selectors: ["#traj-make-snap", "#traj-compare-wrap"],
-        desc: "点击「生成能力快照」可将当前学情固化为不可变历史基准，后续再刷题也不会改动旧快照，方便跨阶段雷达叠加对比。",
-        tip: "考前两周和考前一天各拍一次快照，能直观看到薄弱维度的提升幅度。",
+        desc: "点击「生成能力快照」可把当前状态存档，之后可以在雷达图上叠加对比不同时间点的能力变化。",
+        tip: "建议每周或考前各存一次快照，方便对照复盘。",
       },
     ],
     teacher: [
       {
         icon: "01",
-        title: "无状态匿名导入与示例班级",
+        title: "导入学生数据或载入示例",
         selectors: ["#t-upload-btn", "#t-load-sample"],
-        desc: "教师端采用纯内存无状态聚合：批量导入多名学生导出的 JSON 后即时分析，绝不污染或覆盖你自己的本地个人数据库。",
-        tip: "手头没有多份学生文件时，点击「载入 12 人示例班级」即可 3 秒预览完整大班看板。",
+        desc: "支持一次选择多名学生导出的 JSON 文件进行班级汇总分析，不会改动你本机已有的个人练习数据。",
+        tip: "手头没有学生文件时，点击「载入 12 人示例班级」就能立刻查看汇总效果。",
       },
       {
         icon: "02",
-        title: "班级共性卡点与讲授建议",
+        title: "查看班级共性薄弱点",
         selectors: ["#t-kp-bar", "#t-scatter"],
-        desc: "自动统计全班卡点占比最高的知识点排行、高频错因前 5 及「课前 10 分钟重点板书建议」，下方叠加全班匿名投入产出分布。",
-        tip: "适合 60–120 人上机实验课，帮助任课教师和助教课前快速锁定共性疑难点。",
+        desc: "左侧展示全班卡点比例最高的知识点排行，右侧列出高频报错与课前讲授建议，下方展示全班整体投入产出分布。",
+        tip: "上机实验课前扫一眼排行，就能确定最需要集中讲解的内容。",
       },
     ],
     report: [
       {
         icon: "01",
-        title: "双视角切换与一键导出 PDF",
+        title: "切换报告视角并导出",
         selectors: ["#rep-mode-student", "#rep-mode-teacher", "#rep-print"],
-        desc: "内置「学生自查版」与「提交教师版」两种结构化视角；点击「打印 / 导出 PDF」会自动套用专用 A4 灰度打印样式。",
-        tip: "在浏览器打印对话框中选择「另存为 PDF」即可直接保存为整洁的课程实验总结档案。",
+        desc: "可在「学生自查版」和「提交教师版」之间切换报告侧重点，点击「打印 / 导出 PDF」即可生成排版好的 A4 报告。",
+        tip: "在打印窗口选择「另存为 PDF」即可直接保存成文件上交。",
       },
       {
         icon: "02",
-        title: "所见即所得预览与章节勾选",
+        title: "自定义报告内容与预览",
         selectors: ["#rep-preview"],
-        desc: "下方预览区完整呈现能力雷达、错因热力、投入产出诊断与透明规则证据链，可根据需要在上方勾选增减报告板块。",
-        tip: "所有图表与数据均与当前选中的课程视图实时保持一致。",
+        desc: "下方为实时打印预览，你可以根据需要在上方勾选要保留或隐藏的图表与分析模块。",
+        tip: "报告内容会随左上角选中的课程自动更新。",
       },
     ],
     questions: [
       {
         icon: "01",
-        title: "多课程包管理与自定义扩展",
+        title: "新建与导入导出课程包",
         selectors: ["#cp-create", "#cp-import", "#cp-export"],
-        desc: "支持教师新建自定义课程及其知识点先修依赖关系，也支持将整门课程与题库打包为标准 JSON 一键导入导出。",
-        tip: "蓝桥杯、天梯赛等集训队可以直接导入专项课程包进行日常训练管理。",
+        desc: "点击「新建课程」可以自定义新学科及知识点依赖关系，也可以把整门课程导出成 JSON 文件分享或导入。",
+        tip: "适合课程组或竞赛集训队整理专属练习题单。",
       },
       {
         icon: "02",
-        title: "题库筛选与自定义出题",
+        title: "管理题目与测试用例",
         selectors: ["#qb-kp", "#qb-diff", "#qb-add"],
-        desc: "按知识点和 1–5 星难度浏览当前课程的全部 C 语言编程题，也可以点击「新增题目」补充新题与标准输入输出用例。",
-        tip: "内置《数据结构》《C语言》《算法》共 72 题 216 组用例，全部开箱即用。",
+        desc: "可按知识点和难度筛选当前课程的全部题目，点「新增题目」添加新题，或在列表右侧编辑、删除已有题目。",
+        tip: "新增题目时记得填写标准输入输出用例，方便提交后自动判题。",
       },
     ],
   };
@@ -4494,15 +4494,18 @@
     let union = null;
     els.forEach((el) => {
       const r = el.getBoundingClientRect();
-      const x = Math.max(4, r.left - pad);
-      const y = Math.max(4, r.top - pad);
-      const w = Math.min(vw - x - 4, r.width + pad * 2);
-      const h = Math.min(vh - y - 4, r.height + pad * 2);
-      if (w <= 0 || h <= 0) return;
+      // Properly clip against viewport edges so off-screen elements never stay pinned
+      const left = Math.max(4, r.left - pad);
+      const top = Math.max(4, r.top - pad);
+      const right = Math.min(vw - 4, r.right + pad);
+      const bottom = Math.min(vh - 4, r.bottom + pad);
+      const w = right - left;
+      const h = bottom - top;
+      if (w < 6 || h < 6) return;
 
       const rectSvg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-      rectSvg.setAttribute("x", String(x));
-      rectSvg.setAttribute("y", String(y));
+      rectSvg.setAttribute("x", String(left));
+      rectSvg.setAttribute("y", String(top));
       rectSvg.setAttribute("width", String(w));
       rectSvg.setAttribute("height", String(h));
       rectSvg.setAttribute("rx", "10");
@@ -4512,19 +4515,19 @@
 
       const ring = document.createElement("div");
       ring.className = "ct-tour-ring";
-      ring.style.left = `${x}px`;
-      ring.style.top = `${y}px`;
+      ring.style.left = `${left}px`;
+      ring.style.top = `${top}px`;
       ring.style.width = `${w}px`;
       ring.style.height = `${h}px`;
       rings.appendChild(ring);
 
       if (!union) {
-        union = { left: x, top: y, right: x + w, bottom: y + h };
+        union = { left, top, right, bottom };
       } else {
-        union.left = Math.min(union.left, x);
-        union.top = Math.min(union.top, y);
-        union.right = Math.max(union.right, x + w);
-        union.bottom = Math.max(union.bottom, y + h);
+        union.left = Math.min(union.left, left);
+        union.top = Math.min(union.top, top);
+        union.right = Math.max(union.right, right);
+        union.bottom = Math.max(union.bottom, bottom);
       }
     });
 
@@ -4594,11 +4597,17 @@
     if (targets.length > 0) {
       const r = targets[0].getBoundingClientRect();
       if (r.top < 12 || r.bottom > window.innerHeight - 12) {
-        targets[0].scrollIntoView({ behavior: "smooth", block: "center" });
-        setTimeout(() => positionTourStep(), 240);
+        setTourScrollLock(false);
+        targets[0].scrollIntoView({ behavior: "auto", block: "center" });
+        setTourScrollLock(true);
       }
     }
     positionTourStep();
+  }
+
+  function setTourScrollLock(locked) {
+    document.documentElement.classList.toggle("ct-tour-open", locked);
+    document.body.classList.toggle("ct-tour-open", locked);
   }
 
   function closeTour(markSeen) {
@@ -4608,6 +4617,7 @@
       } catch (_) {}
     }
     TOUR_STATE.active = false;
+    setTourScrollLock(false);
     if (TOUR_STATE.root) TOUR_STATE.root.classList.add("hidden");
   }
 
@@ -4628,6 +4638,7 @@
     TOUR_STATE.page = page;
     TOUR_STATE.steps = steps;
     TOUR_STATE.idx = 0;
+    setTourScrollLock(true);
     root.classList.remove("hidden");
     renderTourStep();
   }

@@ -1530,11 +1530,17 @@ input:focus, select:focus, textarea:focus {
   pointer-events: none;
 }
 
+html.ct-tour-open,
+body.ct-tour-open,
+body.ct-tour-open .content-wrap {
+  overflow: hidden !important;
+}
+
 .ct-tour-ring {
   position: fixed;
-  border: 2px solid #f59e0b;
+  border: 2px solid #6366f1;
   border-radius: 10px;
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22), 0 8px 24px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.28), 0 8px 24px rgba(15, 23, 42, 0.26);
   transition: left 0.22s ease, top 0.22s ease, width 0.22s ease, height 0.22s ease;
   pointer-events: none;
 }
@@ -1543,12 +1549,12 @@ input:focus, select:focus, textarea:focus {
   position: fixed;
   width: 368px;
   max-width: calc(100vw - 24px);
-  background: #1f242d;
+  background: #1f2731;
   color: #f1f5f9;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.22);
   border-radius: 14px;
   padding: 18px 20px 16px;
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+  box-shadow: 0 22px 48px rgba(15, 23, 42, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
   z-index: 9820;
   transition: left 0.22s ease, top 0.22s ease, opacity 0.18s ease;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
@@ -1573,14 +1579,14 @@ input:focus, select:focus, textarea:focus {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: rgba(245, 158, 11, 0.16);
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  color: #fbbf24;
+  background: rgba(99, 102, 241, 0.22);
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  color: #a5b4fc;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -1625,8 +1631,8 @@ input:focus, select:focus, textarea:focus {
 }
 
 .ct-tour-tip {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(99, 102, 241, 0.10);
+  border: 1px solid rgba(129, 140, 248, 0.22);
   border-radius: 9px;
   padding: 10px 12px;
   font-size: 12px;
@@ -1658,7 +1664,7 @@ input:focus, select:focus, textarea:focus {
 
 .ct-tour-dot.active {
   width: 18px;
-  background: #f59e0b;
+  background: #6366f1;
 }
 
 .ct-tour-actions {
@@ -1688,13 +1694,13 @@ input:focus, select:focus, textarea:focus {
 }
 
 .ct-tour-btn-primary {
-  background: #f59e0b;
-  border-color: #f59e0b;
-  color: #111827;
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: #ffffff;
 }
 .ct-tour-btn-primary:hover:not(:disabled) {
-  background: #fbbf24;
-  border-color: #fbbf24;
+  background: #6366f1;
+  border-color: #6366f1;
 }
 
 @media (max-width: 720px) {
