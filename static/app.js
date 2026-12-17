@@ -498,7 +498,7 @@
         STATE.courseId = st.active_course.id;
       }
       if (!STATE.io.selectedKps) {
-        STATE.io.selectedKps = st.knowledge_points.slice();
+        STATE.io.selectedKps = st.knowledge_points.length ? [st.knowledge_points[0]] : [];
       }
 
       // Sync left sidebar course switcher
@@ -2739,7 +2739,7 @@
     const st = STATE.status;
     const allKps = st.knowledge_points;
     if (!STATE.io.selectedKps) {
-      STATE.io.selectedKps = allKps.slice();
+      STATE.io.selectedKps = allKps.length ? [allKps[0]] : [];
     }
 
     container.innerHTML = `<div class="empty-state">正在加载投入产出分析...</div>`;
@@ -4286,7 +4286,7 @@
         title: "筛选知识点与显示选项",
         selectors: [".toolbar"],
         desc: "勾选或取消左侧的知识点标签，可以只看你关心的章节；右侧复选框用来控制是否显示「拐点线」和「象限标注」。",
-        tip: "想单独看某一个章节时，先点「清空」再勾选那个知识点即可。",
+        tip: "默认先展示第 1 个知识点以免画面过杂，勾选其它标签或点「全选」可叠加对比多个章节。",
       },
       {
         icon: "02",
