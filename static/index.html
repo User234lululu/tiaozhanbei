@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>码迹 CodeTrail · 编程能力成长画像与投入产出分析</title>
-  <link rel="stylesheet" href="/static/style.css?v=14" />
-  <link rel="stylesheet" href="/static/print.css?v=14" media="print" />
+  <link rel="stylesheet" href="/static/style.css?v=15" />
+  <link rel="stylesheet" href="/static/print.css?v=15" media="print" />
   <script src="/static/echarts.min.js"></script>
 </head>
 <body>
@@ -24,8 +24,8 @@
         <select id="global-course-select" class="course-select" aria-label="切换课程"></select>
       </div>
       <nav class="nav-list" id="main-nav">
-        <a href="#dashboard" class="nav-item" data-page="dashboard">仪表盘</a>
         <a href="#practice" class="nav-item" data-page="practice">作答</a>
+        <a href="#dashboard" class="nav-item" data-page="dashboard">仪表盘</a>
         <a href="#records" class="nav-item" data-page="records">记录</a>
         <a href="#io" class="nav-item" data-page="io">投入产出</a>
         <a href="#trajectory" class="nav-item" data-page="trajectory">成长轨迹</a>
@@ -44,11 +44,12 @@
       <header class="topbar no-print">
         <div class="topbar-left">
           <button id="btn-mobile-menu" class="mobile-menu-btn" aria-label="打开导航菜单" type="button">☰</button>
-          <h1 id="page-title" class="page-title">仪表盘</h1>
+          <h1 id="page-title" class="page-title">作答</h1>
           <span id="page-subtitle" class="page-subtitle"></span>
         </div>
         <div class="topbar-right">
           <span id="sample-badge" class="sample-badge hidden">示例数据 · 非真实记录</span>
+          <button id="btn-page-guide" class="btn btn-outline btn-guide" type="button" title="查看当前页面功能引导">? 指南</button>
           <button id="btn-load-sample" class="btn btn-outline">载入示例数据</button>
           <button id="btn-top-import" class="btn btn-outline">导入</button>
           <input type="file" id="global-import-file" accept=".json,application/json" class="hidden" />
@@ -91,6 +92,6 @@
   <!-- Toast Container -->
   <div id="toast-root" class="toast-root no-print"></div>
 
-  <script src="/static/app.js?v=14"></script>
+  <script src="/static/app.js?v=15"></script>
 </body>
 </html>
