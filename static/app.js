@@ -811,7 +811,7 @@
     document.getElementById("ax-ok").onclick = closeModal;
   }
 
-  function renderErrorHeatmapChart(dom, em, isCompact) {
+  function renderErrorHeatmapChart(dom, em, isCompact, kpGraph) {
     if (!dom) return;
     if (!em || !em.total_errors) {
       dom.innerHTML = `<div class="empty-state" style="padding:70px 0;">暂无编译或运行错误记录</div>`;
@@ -826,7 +826,12 @@
         position: "top",
         formatter: (p) => {
           const [ei, ki, val] = p.value;
-          return `<strong>${esc(em.knowledge_points[ki])} × ${esc(em.error_labels[ei])}</strong><br/>累计出现：${val} 次`;
+          const kpName = em.knowledge_points[ki];
+          let html = `<strong>${esc(kpName)} × ${esc(em.error_labels[ei])}</strong><br/>累计出现：${val} 次`;
+          if (!isCompact) {
+            html += `<br/><span style="color:#6B7B8C;">点击该格子可直接前往练习「${esc(kpName)}」</span>`;
+          }
+          return html;
         },
       },
       grid: {
@@ -865,6 +870,7 @@
         {
           name: "错因频次",
           type: "heatmap",
+          cursor: isCompact ? "default" : "pointer",
           data: em.cells,
           label: {
             show: true,
@@ -879,6 +885,39 @@
         },
       ],
     });
+
+    if (!isCompact) {
+      chart.on("click", async (params) => {
+        if (!params || !Array.isArray(params.value) || params.value.length < 2) return;
+        const ki = params.value[1];
+        const kpName = em.knowledge_points && em.knowledge_points[ki];
+        if (!kpName) return;
+
+        let targetQid = null;
+        if (kpGraph && Array.isArray(kpGraph.nodes)) {
+          const matchedNode = kpGraph.nodes.find((n) => n.name === kpName);
+          if (matchedNode && matchedNode.recommended_question && matchedNode.recommended_question.id) {
+            targetQid = matchedNode.recommended_question.id;
+          }
+        }
+        if (!targetQid) {
+          try {
+            const qRes = await api("/api/questions?" + cq());
+            const qList = (qRes && qRes.items) || [];
+            const matchedQ = qList.find((q) => q.knowledge_point === kpName) || qList[0];
+            if (matchedQ && matchedQ.id) targetQid = matchedQ.id;
+          } catch (_e) {
+            // fallback to plain practice route below
+          }
+        }
+        if (targetQid) {
+          showToast(`已定位「${kpName}」对应练习题`, "info");
+          window.location.hash = `#practice?qid=${targetQid}`;
+        } else {
+          window.location.hash = "#practice";
+        }
+      });
+    }
   }
 
   function renderKpGraphChart(dom, graph) {
@@ -1027,8 +1066,8 @@
 
     const hotspotSub =
       dash.error_matrix && dash.error_matrix.top_hotspot && dash.error_matrix.top_hotspot.count > 0
-        ? `高频热点：${dash.error_matrix.top_hotspot.knowledge_point} × ${dash.error_matrix.top_hotspot.error_label}（${dash.error_matrix.top_hotspot.count} 次）`
-        : "按 8 知识点 × 8 类编译/运行错误统计";
+        ? `高频热点：${dash.error_matrix.top_hotspot.knowledge_point} × ${dash.error_matrix.top_hotspot.error_label}（${dash.error_matrix.top_hotspot.count} 次 · 点击格子去练习）`
+        : "按 8 知识点 × 8 类编译/运行错误统计（点击格子去练习）";
 
     container.innerHTML = `
       <div class="grid-dashboard-top">
@@ -1156,7 +1195,7 @@
     `;
 
     bindEvidenceToggles(container);
-    renderErrorHeatmapChart(document.getElementById("dash-error-heatmap"), dash.error_matrix, false);
+    renderErrorHeatmapChart(document.getElementById("dash-error-heatmap"), dash.error_matrix, false, dash.kp_graph);
     renderKpGraphChart(document.getElementById("dash-kp-graph"), dash.kp_graph);
 
     // Axis pill click -> detail popover
@@ -4254,7 +4293,7 @@
         title: "知识点 × 错因热力图",
         selectors: ["#dash-error-heatmap"],
         desc: "纵轴是知识点，横轴是常见报错类型；格子颜色越深，说明你在该知识点下这类错误出现得越多。",
-        tip: "鼠标移到任意格子上，可以查看具体的出错次数。",
+        tip: "鼠标移到任意格子可查看出错次数，点击任意格子即可直接跳转对应知识点练题。",
       },
       {
         icon: "03",
