@@ -823,7 +823,19 @@
     chart.setOption({
       animation: !isCompact,
       tooltip: {
-        position: "top",
+        trigger: "item",
+        enterable: false,
+        confine: true,
+        extraCssText: "pointer-events:none; border-radius:8px; box-shadow:0 6px 18px rgba(15,23,42,0.12);",
+        position: (point, _params, _dom, _rect, size) => {
+          const [px, py] = point;
+          const [boxW, boxH] = size.contentSize;
+          const [viewW, viewH] = size.viewSize;
+          const gap = 20;
+          const x = px + gap + boxW <= viewW ? px + gap : Math.max(8, px - boxW - gap);
+          const y = Math.max(6, Math.min(viewH - boxH - 6, py - boxH / 2));
+          return [x, y];
+        },
         formatter: (p) => {
           const [ei, ki, val] = p.value;
           const kpName = em.knowledge_points[ki];
@@ -911,8 +923,8 @@
           }
         }
         if (targetQid) {
-          showToast(`已定位「${kpName}」对应练习题`, "info");
           window.location.hash = `#practice?qid=${targetQid}`;
+          toast(`已定位「${kpName}」对应练习题`, "success");
         } else {
           window.location.hash = "#practice";
         }
